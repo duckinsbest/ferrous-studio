@@ -1,0 +1,12 @@
+[package]
+name = "fs-effects-mod"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lints.cargo]
+unused_dependencies = "allow"
+
+[dependencies]
+fs-model = { path = "../model" }
+fs-plugin-api = { path = "../plugin-api" }

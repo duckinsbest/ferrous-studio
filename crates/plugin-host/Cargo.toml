@@ -1,0 +1,9 @@
+[package]
+name = "fs-plugin-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bridges the Ferrous Studio plugin registry into the audio engine"
+
+[dependencies]
+fs-plugin-api = { path = "../plugin-api" }

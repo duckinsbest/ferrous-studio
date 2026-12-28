@@ -1,0 +1,50 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/model",
+    "crates/plugin-api",
+    "crates/dsp",
+    "crates/engine",
+    "crates/format",
+    "crates/editor",
+    "crates/visual",
+    "crates/perform",
+    "crates/utility",
+    "crates/vocal",
+    "crates/devices-synth",
+    "crates/devices-drums",
+    "crates/devices-extra",
+    "crates/effects-dynamics",
+    "crates/effects-time",
+    "crates/effects-mod",
+    "crates/effects-space",
+    "crates/effects-dist",
+    "crates/effects-eq",
+    "crates/app",
+    "crates/devices-missing",
+    "crates/effects-mastering",
+    "crates/effects-pitch",
+    "crates/effects-transient",
+    "crates/plugin-host",
+    "crates/vfx",
+    "crates/visual-extra",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["Ferrous Studio"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+thiserror = "1"
+log = "0.4"
+env_logger = "0.11"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4

@@ -1,0 +1,25 @@
+[package]
+name = "fs-simd"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Hand-tuned, runtime-dispatched SIMD kernels for the Ferrous Studio audio engine"
+authors = ["Ferrous Studio"]
+
+[lib]
+name = "fs_simd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "fs-simd-bench"
+path = "src/bin/bench.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+
+[workspace]

@@ -1,0 +1,11 @@
+[package]
+name = "fs-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fs-model = { path = "../model" }
+fs-dsp = { path = "../dsp" }
+cpal = "0.15"
+anyhow.workspace = true

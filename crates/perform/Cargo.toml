@@ -1,0 +1,9 @@
+[package]
+name = "fs-perform"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+fs-model = { path = "../model" }
+fs-plugin-api = { path = "../plugin-api" }

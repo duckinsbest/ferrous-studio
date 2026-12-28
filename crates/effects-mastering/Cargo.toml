@@ -1,0 +1,14 @@
+[package]
+name = "fs-effects-mastering"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+fs-model = { path = "../model" }
+fs-plugin-api = { path = "../plugin-api" }
+
+# `fs-model` is part of the bundle's declared dependency surface; the
+# processors themselves only need the plugin ABI.
+[lints.cargo]
+unused_dependencies = "allow"

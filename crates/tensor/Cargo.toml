@@ -1,0 +1,25 @@
+[package]
+name = "fs-tensor"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Small, fast, pure-Rust N-dimensional tensor library with the neural-network primitives needed to run Demucs (HTDemucs)."
+repository = "https://example.invalid/ferrous-studio"
+keywords = ["tensor", "neural-network", "demucs", "simd"]
+categories = ["science", "multimedia::audio"]
+
+[workspace]
+
+[dependencies]
+
+# Numeric kernels are pointless without optimisation, and the perf smoke test
+# (512^3 matmul, AVX2 vs portable) must be meaningful under a plain `cargo test`.
+[profile.dev]
+opt-level = 2
+debug-assertions = true
+overflow-checks = true
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

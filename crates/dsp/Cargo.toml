@@ -1,0 +1,8 @@
+[package]
+name = "fs-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fs-model = { path = "../model" }
