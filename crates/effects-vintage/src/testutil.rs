@@ -48,7 +48,10 @@ pub fn run_blocks(
     while start < frames {
         let n = block.min(frames - start);
         let context = ctx(n);
-        let buf = AudioBuffer { left: &mut l[start..start + n], right: &mut r[start..start + n] };
+        let buf = AudioBuffer {
+            left: &mut l[start..start + n],
+            right: &mut r[start..start + n],
+        };
         proc.process(buf, &context);
         start += n;
     }

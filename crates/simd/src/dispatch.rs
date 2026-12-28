@@ -137,14 +137,8 @@ type RmsFn = unsafe fn(&[f32]) -> f32;
 type InterleaveFn = unsafe fn(&mut [f32], &[f32], &[f32]);
 type DeinterleaveFn = unsafe fn(&mut [f32], &mut [f32], &[f32]);
 type BiquadFn = unsafe fn(&BiquadCoeffs, &mut BiquadState, &mut [f32]);
-type Biquad4Fn = unsafe fn(
-    &BiquadCoeffs,
-    &mut [BiquadState; 4],
-    &mut [f32],
-    &mut [f32],
-    &mut [f32],
-    &mut [f32],
-);
+type Biquad4Fn =
+    unsafe fn(&BiquadCoeffs, &mut [BiquadState; 4], &mut [f32], &mut [f32], &mut [f32], &mut [f32]);
 type FirFn = unsafe fn(&[f32], &mut [f32], &mut [f32]);
 type ConvFn = unsafe fn(&mut [f32], &[f32], &[f32]);
 

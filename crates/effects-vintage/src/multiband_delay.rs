@@ -306,9 +306,10 @@ impl Processor for MultibandDelayProcessor {
         let mut delays = [0.0f32; BANDS];
         let mut gains = [(0.0f32, 0.0f32); BANDS];
         for b in 0..BANDS {
-            delays[b] = (ms_to_samples(self.band_time[b].clamp(1.0, MAX_BAND_MS), self.sample_rate)
-                - self.band_comp[b])
-                .max(1.0);
+            delays[b] =
+                (ms_to_samples(self.band_time[b].clamp(1.0, MAX_BAND_MS), self.sample_rate)
+                    - self.band_comp[b])
+                    .max(1.0);
             gains[b] = pan_gains(self.band_pan[b]);
         }
         let fb = [
@@ -412,7 +413,11 @@ impl Processor for MultibandDelayProcessor {
     fn tail_seconds(&self) -> f32 {
         let longest = (0..BANDS).fold(0.0f32, |a, b| a.max(self.band_time[b]));
         let fb = (0..BANDS).fold(0.0f32, |a, b| a.max(self.band_feedback[b]));
-        let repeats = if fb > 1e-4 { (0.001f32.ln() / fb.ln()).max(1.0) } else { 1.0 };
+        let repeats = if fb > 1e-4 {
+            (0.001f32.ln() / fb.ln()).max(1.0)
+        } else {
+            1.0
+        };
         ((longest * 0.001) * repeats.min(32.0)).clamp(0.05, 120.0)
     }
 }
@@ -468,7 +473,10 @@ mod tests {
             let expected = (ms * 0.001 * SR) as usize;
             let idx = peak_in(&out, expected - 120, expected + 120);
             let err = (idx as i64 - expected as i64).abs();
-            assert!(err <= 3, "band {band}: peak {idx}, expected {expected}, err {err}");
+            assert!(
+                err <= 3,
+                "band {band}: peak {idx}, expected {expected}, err {err}"
+            );
         }
     }
 

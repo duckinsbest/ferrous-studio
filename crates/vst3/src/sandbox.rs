@@ -109,19 +109,30 @@ pub struct SandboxConfig {
 
 impl Default for SandboxConfig {
     fn default() -> Self {
-        SandboxConfig { isolate: false, timeout_ms: 50, max_restarts: 3 }
+        SandboxConfig {
+            isolate: false,
+            timeout_ms: 50,
+            max_restarts: 3,
+        }
     }
 }
 
 impl SandboxConfig {
     /// In-process execution: no isolation, no marshalling, no watchdog.
     pub fn in_process() -> Self {
-        SandboxConfig { isolate: false, ..Default::default() }
+        SandboxConfig {
+            isolate: false,
+            ..Default::default()
+        }
     }
 
     /// Out-of-process execution with the given watchdog budget.
     pub fn isolated(timeout_ms: u32, max_restarts: u32) -> Self {
-        SandboxConfig { isolate: true, timeout_ms, max_restarts }
+        SandboxConfig {
+            isolate: true,
+            timeout_ms,
+            max_restarts,
+        }
     }
 }
 
@@ -167,7 +178,12 @@ impl InProcessBackend {
     /// Wraps an already-instantiated plug-in.
     pub fn new(plugin: Vst3Plugin) -> Self {
         let block = plugin.block_size();
-        InProcessBackend { plugin, position_beats: 0.0, bpm: 120.0, block }
+        InProcessBackend {
+            plugin,
+            position_beats: 0.0,
+            bpm: 120.0,
+            block,
+        }
     }
 
     /// The underlying plug-in, for parameter edits and state access.
@@ -344,10 +360,7 @@ impl std::fmt::Debug for OutOfProcessBackend {
 /// Returns the out-of-process backend whenever isolation is requested, even
 /// though it cannot yet process: the caller learns the truth immediately rather
 /// than at the first dropped block.
-pub fn backend_for(
-    config: SandboxConfig,
-    plugin: Vst3Plugin,
-) -> Box<dyn PluginBackend> {
+pub fn backend_for(config: SandboxConfig, plugin: Vst3Plugin) -> Box<dyn PluginBackend> {
     if config.isolate {
         Box::new(OutOfProcessBackend::new(config, plugin.block_size(), 2))
     } else {
@@ -366,7 +379,9 @@ mod tests {
         let mut backend = OutOfProcessBackend::new(SandboxConfig::isolated(50, 3), 256, 2);
         let mut l = vec![0.0f32; 256];
         let mut r = vec![0.0f32; 256];
-        let err = backend.process(&mut l, &mut r).expect_err("must not pretend to work");
+        let err = backend
+            .process(&mut l, &mut r)
+            .expect_err("must not pretend to work");
         assert!(matches!(err, Vst3Error::Unsupported(_)));
         assert!(err.to_string().contains("out-of-process"));
         // Buffers must be untouched on error.
@@ -395,11 +410,17 @@ mod tests {
         let h = backend.header_bytes();
         assert_eq!(h.len(), SANDBOX_HEADER_LEN);
         assert_eq!(&h[0x00..0x08], &SANDBOX_MAGIC);
-        assert_eq!(u32::from_le_bytes(h[0x08..0x0C].try_into().unwrap()), SANDBOX_VERSION);
+        assert_eq!(
+            u32::from_le_bytes(h[0x08..0x0C].try_into().unwrap()),
+            SANDBOX_VERSION
+        );
         assert_eq!(u32::from_le_bytes(h[0x0C..0x10].try_into().unwrap()), 64);
         assert_eq!(u32::from_le_bytes(h[0x10..0x14].try_into().unwrap()), 128);
         assert_eq!(u32::from_le_bytes(h[0x14..0x18].try_into().unwrap()), 2);
-        assert_eq!(u32::from_le_bytes(h[0x28..0x2C].try_into().unwrap()), STATUS_IDLE);
+        assert_eq!(
+            u32::from_le_bytes(h[0x28..0x2C].try_into().unwrap()),
+            STATUS_IDLE
+        );
         assert_eq!(u64::from_le_bytes(h[0x30..0x38].try_into().unwrap()), 64);
         // 128 frames * 2 channels * 4 bytes.
         assert_eq!(u64::from_le_bytes(h[0x38..0x40].try_into().unwrap()), 1024);

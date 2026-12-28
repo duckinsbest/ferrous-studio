@@ -14,9 +14,7 @@ use fs_plugin_api::{
     PARAM_AUTOMATABLE, PARAM_BIPOLAR, PARAM_LOG, PARAM_SMOOTH, PARAM_STEPPED,
 };
 
-use crate::common::{
-    ms_to_samples, pan_gains, sanitize, Biquad, DelayLine, FilterKind, Smooth,
-};
+use crate::common::{ms_to_samples, pan_gains, sanitize, Biquad, DelayLine, FilterKind, Smooth};
 
 /// Number of independent taps.
 pub const TAPS: usize = 8;
@@ -47,8 +45,7 @@ pub const PARAM_COUNT: usize = 46;
 const DEFAULT_MS: [f32; TAPS] = [90.0, 180.0, 270.0, 360.0, 500.0, 660.0, 900.0, 1_200.0];
 
 /// Default tap pans, alternating across the field.
-const DEFAULT_PAN: [f32; TAPS] =
-    [-0.75, 0.75, -0.45, 0.45, -0.18, 0.18, -0.9, 0.9];
+const DEFAULT_PAN: [f32; TAPS] = [-0.75, 0.75, -0.45, 0.45, -0.18, 0.18, -0.9, 0.9];
 
 /// Sync divisions expressed in beats (a quarter note is one beat).
 const DIVISION_BEATS: [f32; 9] = [4.0, 2.0, 1.0, 0.5, 0.25, 1.0 / 3.0, 1.0 / 6.0, 1.5, 0.75];
@@ -116,7 +113,9 @@ impl DelayBank {
                 unit: String::from("Hz"),
                 min: 20.0,
                 max: 18_000.0,
-                default: [4_500.0, 3_200.0, 5_500.0, 2_400.0, 6_000.0, 1_800.0, 7_000.0, 1_200.0][i],
+                default: [
+                    4_500.0, 3_200.0, 5_500.0, 2_400.0, 6_000.0, 1_800.0, 7_000.0, 1_200.0,
+                ][i],
                 flags: PARAM_AUTOMATABLE | PARAM_SMOOTH | PARAM_LOG,
                 steps: 0,
             });
@@ -254,7 +253,9 @@ impl DelayBankProcessor {
                 tap_filter[ch][t].set(
                     FilterKind::from_index(0),
                     48_000.0,
-                    [4_500.0, 3_200.0, 5_500.0, 2_400.0, 6_000.0, 1_800.0, 7_000.0, 1_200.0][t],
+                    [
+                        4_500.0, 3_200.0, 5_500.0, 2_400.0, 6_000.0, 1_800.0, 7_000.0, 1_200.0,
+                    ][t],
                     0.707,
                     0.0,
                 );
@@ -267,7 +268,9 @@ impl DelayBankProcessor {
             tap_level: [0.7, 0.7, 0.7, 0.7, 0.5, 0.5, 0.5, 0.5],
             tap_pan: DEFAULT_PAN,
             tap_type: [0; TAPS],
-            tap_cutoff: [4_500.0, 3_200.0, 5_500.0, 2_400.0, 6_000.0, 1_800.0, 7_000.0, 1_200.0],
+            tap_cutoff: [
+                4_500.0, 3_200.0, 5_500.0, 2_400.0, 6_000.0, 1_800.0, 7_000.0, 1_200.0,
+            ],
             tap_filter,
             feedback: 0.35,
             mix: 0.35,
@@ -312,7 +315,11 @@ impl DelayBankProcessor {
         if !self.sync {
             return self.tap_time[tap].clamp(1.0, MAX_TAP_MS);
         }
-        let bpm = if self.bpm.is_finite() && self.bpm > 1.0 { self.bpm } else { 120.0 };
+        let bpm = if self.bpm.is_finite() && self.bpm > 1.0 {
+            self.bpm
+        } else {
+            120.0
+        };
         let beats = DIVISION_BEATS[(self.division as usize) % DIVISION_BEATS.len()];
         let base_ms = beats * 60_000.0 / bpm;
         // The tap time knob selects a musical ratio around a 500 ms reference.
@@ -472,7 +479,11 @@ impl Processor for DelayBankProcessor {
         let fb = self.feedback.clamp(0.0, MAX_FEEDBACK);
         // Geometric tail length of a loop with gain `fb` running at the longest
         // tap time; bounded so the host never waits forever.
-        let repeats = if fb > 1e-4 { (0.001f32.ln() / fb.ln()).max(1.0) } else { 1.0 };
+        let repeats = if fb > 1e-4 {
+            (0.001f32.ln() / fb.ln()).max(1.0)
+        } else {
+            1.0
+        };
         ((longest * 0.001) * repeats.min(32.0)).clamp(0.05, 120.0)
     }
 }
@@ -547,10 +558,7 @@ mod tests {
         let frames = (SR * 10.0) as usize;
         let input = sine(SR, 110.0, frames);
         let (l, r) = run_blocks(&mut p, &input, &input, 256);
-        let peak = l
-            .iter()
-            .chain(r.iter())
-            .fold(0.0f32, |a, b| a.max(b.abs()));
+        let peak = l.iter().chain(r.iter()).fold(0.0f32, |a, b| a.max(b.abs()));
         assert!(peak.is_finite(), "peak {peak}");
         assert!(peak < 32.0, "runaway peak {peak}");
     }
@@ -588,9 +596,17 @@ mod tests {
         p.set_param(P_SYNC, 1.0);
         p.set_param(P_DIVISION, 2.0); // 1/4 note
         p.set_param(0, 500.0); // ratio 1.0
-        assert!((p.tap_delay_ms(0) - 500.0).abs() < 1.0, "{}", p.tap_delay_ms(0));
+        assert!(
+            (p.tap_delay_ms(0) - 500.0).abs() < 1.0,
+            "{}",
+            p.tap_delay_ms(0)
+        );
         p.bpm = 60.0;
-        assert!((p.tap_delay_ms(0) - 1_000.0).abs() < 1.0, "{}", p.tap_delay_ms(0));
+        assert!(
+            (p.tap_delay_ms(0) - 1_000.0).abs() < 1.0,
+            "{}",
+            p.tap_delay_ms(0)
+        );
     }
 
     #[test]

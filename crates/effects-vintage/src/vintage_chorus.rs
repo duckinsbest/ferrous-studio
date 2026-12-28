@@ -21,8 +21,8 @@ use fs_plugin_api::{
 };
 
 use crate::common::{
-    flush, ms_to_samples, safe_sr, sanitize, soft_clip, Biquad, Compander, DelayLine,
-    Lfo, Shape, Smooth, WhiteNoise,
+    flush, ms_to_samples, safe_sr, sanitize, soft_clip, Biquad, Compander, DelayLine, Lfo, Shape,
+    Smooth, WhiteNoise,
 };
 
 /// Nominal delay of the BBD line in milliseconds.
@@ -262,7 +262,9 @@ impl VintageChorusProcessor {
 
     /// Usable bandwidth of the line: half the clock, capped at the tone control.
     fn bandwidth_hz(&self, delay_ms: f32) -> f32 {
-        (self.clock_hz(delay_ms) * 0.5).min(self.tone).clamp(200.0, self.sample_rate * 0.45)
+        (self.clock_hz(delay_ms) * 0.5)
+            .min(self.tone)
+            .clamp(200.0, self.sample_rate * 0.45)
     }
 
     /// Recomputes the tone, rumble and noise filters for the current settings.
@@ -270,20 +272,8 @@ impl VintageChorusProcessor {
         let sr = self.sample_rate;
         let bw = self.bandwidth_hz(BASE_MS);
         for ch in 0..2 {
-            self.tone_filter[ch].set(
-                crate::common::FilterKind::LowPass,
-                sr,
-                bw,
-                0.6,
-                0.0,
-            );
-            self.rumble_filter[ch].set(
-                crate::common::FilterKind::HighPass,
-                sr,
-                90.0,
-                0.707,
-                0.0,
-            );
+            self.tone_filter[ch].set(crate::common::FilterKind::LowPass, sr, bw, 0.6, 0.0);
+            self.rumble_filter[ch].set(crate::common::FilterKind::HighPass, sr, 90.0, 0.707, 0.0);
             self.noise_filter[ch].set(
                 crate::common::FilterKind::BandPass,
                 sr,
@@ -353,18 +343,25 @@ impl Processor for VintageChorusProcessor {
 
             for ch in 0..2 {
                 let shaped = soft_clip(dry[ch] * 1.2) * 0.9;
-                let encoded = if companding { self.compander.encode(shaped) } else { shaped };
+                let encoded = if companding {
+                    self.compander.encode(shaped)
+                } else {
+                    shaped
+                };
 
-                let hiss = self.noise_filter[ch].process(self.noise_gen.next())
-                    * noise_amt
-                    * stage_scale;
+                let hiss =
+                    self.noise_filter[ch].process(self.noise_gen.next()) * noise_amt * stage_scale;
                 let injected = sanitize(encoded + hiss);
                 self.lines[ch].push(injected);
 
                 let delay = if ch == 0 { delay_l } else { delay_r };
                 let read = self.lines[ch].read(delay);
 
-                let decoded = if companding { self.compander.decode(read) } else { read };
+                let decoded = if companding {
+                    self.compander.decode(read)
+                } else {
+                    read
+                };
                 let mut w = self.rumble_filter[ch].process(decoded);
                 w = self.tone_filter[ch].process(w);
                 // The bucket hold runs on the already band-limited signal, so a
@@ -429,7 +426,11 @@ impl Processor for VintageChorusProcessor {
         for line in self.lines.iter_mut() {
             line.clear();
         }
-        for f in self.tone_filter.iter_mut().chain(self.rumble_filter.iter_mut()) {
+        for f in self
+            .tone_filter
+            .iter_mut()
+            .chain(self.rumble_filter.iter_mut())
+        {
             f.reset();
         }
         for f in self.noise_filter.iter_mut() {

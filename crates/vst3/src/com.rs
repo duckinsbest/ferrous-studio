@@ -251,9 +251,7 @@ impl FUID {
     /// Recovers the four longs, big-endian, matching [`FUID::from_4_long`].
     pub fn to_4_long(&self) -> (u32, u32, u32, u32) {
         let b = &self.0;
-        let rd = |o: usize| {
-            u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
-        };
+        let rd = |o: usize| u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
         (rd(0), rd(4), rd(8), rd(12))
     }
 
@@ -275,7 +273,10 @@ impl FUID {
     /// Parses the 32-character hex form. Accepts lowercase, and an optional
     /// leading `0x`. Returns `None` on any other shape.
     pub fn from_hex(s: &str) -> Option<Self> {
-        let s = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s);
+        let s = s
+            .strip_prefix("0x")
+            .or_else(|| s.strip_prefix("0X"))
+            .unwrap_or(s);
         if s.len() != 32 {
             return None;
         }
@@ -301,7 +302,10 @@ impl FUID {
 
     /// Parses the Microsoft OLE/registry form produced by [`FUID::to_guid`].
     pub fn from_guid(s: &str) -> Option<Self> {
-        let t: String = s.chars().filter(|c| *c != '{' && *c != '}' && *c != '-').collect();
+        let t: String = s
+            .chars()
+            .filter(|c| *c != '{' && *c != '}' && *c != '-')
+            .collect();
         FUID::from_hex(&t)
     }
 }
@@ -333,31 +337,44 @@ pub mod iid {
     use super::FUID;
 
     /// `FUnknown` — `00000000-0000-0000-C000-000000000046`.
-    pub const FUNKNOWN: FUID = FUID::from_4_long(0x0000_0000, 0x0000_0000, 0xC000_0000, 0x0000_0046);
+    pub const FUNKNOWN: FUID =
+        FUID::from_4_long(0x0000_0000, 0x0000_0000, 0xC000_0000, 0x0000_0046);
     /// `IPluginBase`.
-    pub const IPLUGINBASE: FUID = FUID::from_4_long(0x2288_8DDB, 0x156E_45AE, 0x8358_B348, 0x0819_0625);
+    pub const IPLUGINBASE: FUID =
+        FUID::from_4_long(0x2288_8DDB, 0x156E_45AE, 0x8358_B348, 0x0819_0625);
     /// `IPluginFactory`.
-    pub const IPLUGINFACTORY: FUID = FUID::from_4_long(0x7A4D_811C, 0x5211_4A1F, 0xAED9_D2EE, 0x0B43_BF9F);
+    pub const IPLUGINFACTORY: FUID =
+        FUID::from_4_long(0x7A4D_811C, 0x5211_4A1F, 0xAED9_D2EE, 0x0B43_BF9F);
     /// `IPluginFactory2`.
-    pub const IPLUGINFACTORY2: FUID = FUID::from_4_long(0x0007_B650, 0xF24B_4C0B, 0xA464_EDB9, 0xF00B_2ABB);
+    pub const IPLUGINFACTORY2: FUID =
+        FUID::from_4_long(0x0007_B650, 0xF24B_4C0B, 0xA464_EDB9, 0xF00B_2ABB);
     /// `IPluginFactory3`.
-    pub const IPLUGINFACTORY3: FUID = FUID::from_4_long(0x4555_A2AB, 0xC123_4E57, 0x9B12_2910, 0x3687_8931);
+    pub const IPLUGINFACTORY3: FUID =
+        FUID::from_4_long(0x4555_A2AB, 0xC123_4E57, 0x9B12_2910, 0x3687_8931);
     /// `IBStream`.
-    pub const IBSTREAM: FUID = FUID::from_4_long(0xC3BF_6EA2, 0x3099_4752, 0x9B6B_F990, 0x1EE3_3E9B);
+    pub const IBSTREAM: FUID =
+        FUID::from_4_long(0xC3BF_6EA2, 0x3099_4752, 0x9B6B_F990, 0x1EE3_3E9B);
     /// `Vst::IComponent`.
-    pub const ICOMPONENT: FUID = FUID::from_4_long(0xE831_FF31, 0xF2D5_4301, 0x928E_BBEE, 0x2569_7802);
+    pub const ICOMPONENT: FUID =
+        FUID::from_4_long(0xE831_FF31, 0xF2D5_4301, 0x928E_BBEE, 0x2569_7802);
     /// `Vst::IAudioProcessor`.
-    pub const IAUDIOPROCESSOR: FUID = FUID::from_4_long(0x4204_3F99, 0xB7DA_453C, 0xA569_E79D, 0x9AAE_C33D);
+    pub const IAUDIOPROCESSOR: FUID =
+        FUID::from_4_long(0x4204_3F99, 0xB7DA_453C, 0xA569_E79D, 0x9AAE_C33D);
     /// `Vst::IEditController`.
-    pub const IEDITCONTROLLER: FUID = FUID::from_4_long(0xDCD7_BBE3, 0x7742_448D, 0xA874_AACC, 0x979C_759E);
+    pub const IEDITCONTROLLER: FUID =
+        FUID::from_4_long(0xDCD7_BBE3, 0x7742_448D, 0xA874_AACC, 0x979C_759E);
     /// `Vst::IComponentHandler`.
-    pub const ICOMPONENTHANDLER: FUID = FUID::from_4_long(0x93A0_BEA3, 0x0BD0_45DB, 0x8E89_0B0C, 0xC1E4_6AC6);
+    pub const ICOMPONENTHANDLER: FUID =
+        FUID::from_4_long(0x93A0_BEA3, 0x0BD0_45DB, 0x8E89_0B0C, 0xC1E4_6AC6);
     /// `Vst::IHostApplication`.
-    pub const IHOSTAPPLICATION: FUID = FUID::from_4_long(0x58E5_95CC, 0xDB2D_4969, 0x8B6A_AF8C, 0x36A6_64E5);
+    pub const IHOSTAPPLICATION: FUID =
+        FUID::from_4_long(0x58E5_95CC, 0xDB2D_4969, 0x8B6A_AF8C, 0x36A6_64E5);
     /// `Vst::IParameterChanges`.
-    pub const IPARAMETERCHANGES: FUID = FUID::from_4_long(0xA477_9663, 0x0BB6_4A56, 0xB443_84A8, 0x466F_EB9D);
+    pub const IPARAMETERCHANGES: FUID =
+        FUID::from_4_long(0xA477_9663, 0x0BB6_4A56, 0xB443_84A8, 0x466F_EB9D);
     /// `Vst::IParamValueQueue`.
-    pub const IPARAMVALUEQUEUE: FUID = FUID::from_4_long(0x0126_3A18, 0xED07_4F6F, 0x98C9_D356, 0x4686_F9BA);
+    pub const IPARAMVALUEQUEUE: FUID =
+        FUID::from_4_long(0x0126_3A18, 0xED07_4F6F, 0x98C9_D356, 0x4686_F9BA);
 }
 
 /* ═════════════════════════════ structs ══════════════════════════════════ */
@@ -378,7 +395,12 @@ pub struct PFactoryInfo {
 
 impl Default for PFactoryInfo {
     fn default() -> Self {
-        PFactoryInfo { vendor: [0; 64], url: [0; 256], email: [0; 128], flags: 0 }
+        PFactoryInfo {
+            vendor: [0; 64],
+            url: [0; 256],
+            email: [0; 128],
+            flags: 0,
+        }
     }
 }
 
@@ -398,7 +420,12 @@ pub struct PClassInfo {
 
 impl Default for PClassInfo {
     fn default() -> Self {
-        PClassInfo { cid: FUID::NIL, cardinality: 0, category: [0; 32], name: [0; 64] }
+        PClassInfo {
+            cid: FUID::NIL,
+            cardinality: 0,
+            category: [0; 32],
+            name: [0; 64],
+        }
     }
 }
 
@@ -595,7 +622,11 @@ pub struct AudioBusBuffers {
 
 impl Default for AudioBusBuffers {
     fn default() -> Self {
-        AudioBusBuffers { num_channels: 0, silence_flags: 0, channel_buffers: std::ptr::null_mut() }
+        AudioBusBuffers {
+            num_channels: 0,
+            silence_flags: 0,
+            channel_buffers: std::ptr::null_mut(),
+        }
     }
 }
 
@@ -852,16 +883,26 @@ pub struct IComponentVTable {
     /// `tresult setIoMode(IoMode mode)`
     pub set_io_mode: Option<unsafe extern "system" fn(*mut c_void, IoMode) -> TResult>,
     /// `int32 getBusCount(MediaType type, BusDirection dir)`
-    pub get_bus_count: Option<unsafe extern "system" fn(*mut c_void, MediaType, BusDirection) -> i32>,
+    pub get_bus_count:
+        Option<unsafe extern "system" fn(*mut c_void, MediaType, BusDirection) -> i32>,
     /// `tresult getBusInfo(MediaType type, BusDirection dir, int32 index, BusInfo* bus)`
-    pub get_bus_info:
-        Option<unsafe extern "system" fn(*mut c_void, MediaType, BusDirection, i32, *mut BusInfo) -> TResult>,
+    pub get_bus_info: Option<
+        unsafe extern "system" fn(
+            *mut c_void,
+            MediaType,
+            BusDirection,
+            i32,
+            *mut BusInfo,
+        ) -> TResult,
+    >,
     /// `tresult getRoutingInfo(RoutingInfo* in, RoutingInfo* out)`
-    pub get_routing_info:
-        Option<unsafe extern "system" fn(*mut c_void, *mut RoutingInfo, *mut RoutingInfo) -> TResult>,
+    pub get_routing_info: Option<
+        unsafe extern "system" fn(*mut c_void, *mut RoutingInfo, *mut RoutingInfo) -> TResult,
+    >,
     /// `tresult activateBus(MediaType type, BusDirection dir, int32 index, TBool state)`
-    pub activate_bus:
-        Option<unsafe extern "system" fn(*mut c_void, MediaType, BusDirection, i32, TBool) -> TResult>,
+    pub activate_bus: Option<
+        unsafe extern "system" fn(*mut c_void, MediaType, BusDirection, i32, TBool) -> TResult,
+    >,
     /// `tresult setActive(TBool state)`
     pub set_active: Option<unsafe extern "system" fn(*mut c_void, TBool) -> TResult>,
     /// `tresult setState(IBStream* state)`
@@ -885,17 +926,31 @@ pub struct IAudioProcessorVTable {
     /// `uint32 release()`
     pub release: Option<unsafe extern "system" fn(*mut c_void) -> u32>,
     /// `tresult setBusArrangements(SpeakerArrangement* in, int32 nIn, SpeakerArrangement* out, int32 nOut)`
-    pub set_bus_arrangements:
-        Option<unsafe extern "system" fn(*mut c_void, *mut SpeakerArrangement, i32, *mut SpeakerArrangement, i32) -> TResult>,
+    pub set_bus_arrangements: Option<
+        unsafe extern "system" fn(
+            *mut c_void,
+            *mut SpeakerArrangement,
+            i32,
+            *mut SpeakerArrangement,
+            i32,
+        ) -> TResult,
+    >,
     /// `tresult getBusArrangement(BusDirection dir, int32 index, SpeakerArrangement* arr)`
-    pub get_bus_arrangement:
-        Option<unsafe extern "system" fn(*mut c_void, BusDirection, i32, *mut SpeakerArrangement) -> TResult>,
+    pub get_bus_arrangement: Option<
+        unsafe extern "system" fn(
+            *mut c_void,
+            BusDirection,
+            i32,
+            *mut SpeakerArrangement,
+        ) -> TResult,
+    >,
     /// `tresult canProcessSampleSize(int32 symbolicSampleSize)`
     pub can_process_sample_size: Option<unsafe extern "system" fn(*mut c_void, i32) -> TResult>,
     /// `uint32 getLatencySamples()`
     pub get_latency_samples: Option<unsafe extern "system" fn(*mut c_void) -> u32>,
     /// `tresult setupProcessing(ProcessSetup* setup)`
-    pub setup_processing: Option<unsafe extern "system" fn(*mut c_void, *mut ProcessSetup) -> TResult>,
+    pub setup_processing:
+        Option<unsafe extern "system" fn(*mut c_void, *mut ProcessSetup) -> TResult>,
     /// `tresult setProcessing(TBool state)`
     pub set_processing: Option<unsafe extern "system" fn(*mut c_void, TBool) -> TResult>,
     /// `tresult process(ProcessData* data)`
@@ -931,11 +986,13 @@ pub struct IEditControllerVTable {
     pub get_parameter_info:
         Option<unsafe extern "system" fn(*mut c_void, i32, *mut ParameterInfo) -> TResult>,
     /// `tresult getParamStringByValue(ParamID id, ParamValue v, String128 out)`
-    pub get_param_string_by_value:
-        Option<unsafe extern "system" fn(*mut c_void, ParamId, ParamValue, *mut String128) -> TResult>,
+    pub get_param_string_by_value: Option<
+        unsafe extern "system" fn(*mut c_void, ParamId, ParamValue, *mut String128) -> TResult,
+    >,
     /// `tresult getParamValueByString(ParamID id, TChar* s, ParamValue* v)`
-    pub get_param_value_by_string:
-        Option<unsafe extern "system" fn(*mut c_void, ParamId, *const TChar, *mut ParamValue) -> TResult>,
+    pub get_param_value_by_string: Option<
+        unsafe extern "system" fn(*mut c_void, ParamId, *const TChar, *mut ParamValue) -> TResult,
+    >,
     /// `ParamValue normalizedParamToPlain(ParamID id, ParamValue v)`
     pub normalized_param_to_plain:
         Option<unsafe extern "system" fn(*mut c_void, ParamId, ParamValue) -> ParamValue>,
@@ -966,14 +1023,17 @@ pub struct IPluginFactoryVTable {
     /// `uint32 release()`
     pub release: Option<unsafe extern "system" fn(*mut c_void) -> u32>,
     /// `tresult getFactoryInfo(PFactoryInfo* info)`
-    pub get_factory_info: Option<unsafe extern "system" fn(*mut c_void, *mut PFactoryInfo) -> TResult>,
+    pub get_factory_info:
+        Option<unsafe extern "system" fn(*mut c_void, *mut PFactoryInfo) -> TResult>,
     /// `int32 countClasses()`
     pub count_classes: Option<unsafe extern "system" fn(*mut c_void) -> i32>,
     /// `tresult getClassInfo(int32 index, PClassInfo* info)`
-    pub get_class_info: Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> TResult>,
+    pub get_class_info:
+        Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> TResult>,
     /// `tresult createInstance(FIDString cid, FIDString iid, void** obj)`
-    pub create_instance:
-        Option<unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult>,
+    pub create_instance: Option<
+        unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult,
+    >,
 }
 
 /// `IPluginFactory2` vtable — 8 slots (`IPluginFactory` + `getClassInfo2`).
@@ -988,16 +1048,20 @@ pub struct IPluginFactory2VTable {
     /// `uint32 release()`
     pub release: Option<unsafe extern "system" fn(*mut c_void) -> u32>,
     /// `tresult getFactoryInfo(PFactoryInfo* info)`
-    pub get_factory_info: Option<unsafe extern "system" fn(*mut c_void, *mut PFactoryInfo) -> TResult>,
+    pub get_factory_info:
+        Option<unsafe extern "system" fn(*mut c_void, *mut PFactoryInfo) -> TResult>,
     /// `int32 countClasses()`
     pub count_classes: Option<unsafe extern "system" fn(*mut c_void) -> i32>,
     /// `tresult getClassInfo(int32 index, PClassInfo* info)`
-    pub get_class_info: Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> TResult>,
+    pub get_class_info:
+        Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> TResult>,
     /// `tresult createInstance(FIDString cid, FIDString iid, void** obj)`
-    pub create_instance:
-        Option<unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult>,
+    pub create_instance: Option<
+        unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult,
+    >,
     /// `tresult getClassInfo2(int32 index, PClassInfo2* info)`
-    pub get_class_info2: Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo2) -> TResult>,
+    pub get_class_info2:
+        Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo2) -> TResult>,
 }
 
 /// `IPluginFactory3` vtable — 10 slots.
@@ -1012,16 +1076,20 @@ pub struct IPluginFactory3VTable {
     /// `uint32 release()`
     pub release: Option<unsafe extern "system" fn(*mut c_void) -> u32>,
     /// `tresult getFactoryInfo(PFactoryInfo* info)`
-    pub get_factory_info: Option<unsafe extern "system" fn(*mut c_void, *mut PFactoryInfo) -> TResult>,
+    pub get_factory_info:
+        Option<unsafe extern "system" fn(*mut c_void, *mut PFactoryInfo) -> TResult>,
     /// `int32 countClasses()`
     pub count_classes: Option<unsafe extern "system" fn(*mut c_void) -> i32>,
     /// `tresult getClassInfo(int32 index, PClassInfo* info)`
-    pub get_class_info: Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> TResult>,
+    pub get_class_info:
+        Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo) -> TResult>,
     /// `tresult createInstance(FIDString cid, FIDString iid, void** obj)`
-    pub create_instance:
-        Option<unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult>,
+    pub create_instance: Option<
+        unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult,
+    >,
     /// `tresult getClassInfo2(int32 index, PClassInfo2* info)`
-    pub get_class_info2: Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo2) -> TResult>,
+    pub get_class_info2:
+        Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfo2) -> TResult>,
     /// `tresult getClassInfoUnicode(int32 index, PClassInfoW* info)`
     pub get_class_info_unicode:
         Option<unsafe extern "system" fn(*mut c_void, i32, *mut PClassInfoW) -> TResult>,
@@ -1043,7 +1111,8 @@ pub struct IBStreamVTable {
     /// `tresult read(void* buffer, int32 numBytes, int32* numBytesRead)`
     pub read: Option<unsafe extern "system" fn(*mut c_void, *mut c_void, i32, *mut i32) -> TResult>,
     /// `tresult write(void* buffer, int32 numBytes, int32* numBytesWritten)`
-    pub write: Option<unsafe extern "system" fn(*mut c_void, *const c_void, i32, *mut i32) -> TResult>,
+    pub write:
+        Option<unsafe extern "system" fn(*mut c_void, *const c_void, i32, *mut i32) -> TResult>,
     /// `tresult seek(int64 pos, int32 mode, int64* result)`
     pub seek: Option<unsafe extern "system" fn(*mut c_void, i64, i32, *mut i64) -> TResult>,
     /// `tresult tell(int64* pos)`
@@ -1064,8 +1133,9 @@ pub struct IHostApplicationVTable {
     /// `tresult getName(String128 name)`
     pub get_name: Option<unsafe extern "system" fn(*mut c_void, *mut String128) -> TResult>,
     /// `tresult createInstance(TUID cid, TUID iid, void** obj)`
-    pub create_instance:
-        Option<unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult>,
+    pub create_instance: Option<
+        unsafe extern "system" fn(*mut c_void, *const u8, *const u8, *mut *mut c_void) -> TResult,
+    >,
 }
 
 /// `Vst::IComponentHandler` vtable — 7 slots.
@@ -1082,7 +1152,8 @@ pub struct IComponentHandlerVTable {
     /// `tresult beginEdit(ParamID id)`
     pub begin_edit: Option<unsafe extern "system" fn(*mut c_void, ParamId) -> TResult>,
     /// `tresult performEdit(ParamID id, ParamValue value)`
-    pub perform_edit: Option<unsafe extern "system" fn(*mut c_void, ParamId, ParamValue) -> TResult>,
+    pub perform_edit:
+        Option<unsafe extern "system" fn(*mut c_void, ParamId, ParamValue) -> TResult>,
     /// `tresult endEdit(ParamID id)`
     pub end_edit: Option<unsafe extern "system" fn(*mut c_void, ParamId) -> TResult>,
     /// `tresult restartComponent(int32 flags)`
@@ -1468,7 +1539,11 @@ impl IComponent {
             (Some(vt), this) => match vt.get_routing_info {
                 // SAFETY: both arguments point at valid `RoutingInfo` values.
                 Some(f) => unsafe {
-                    f(this, input as *const RoutingInfo as *mut RoutingInfo, out as *mut RoutingInfo)
+                    f(
+                        this,
+                        input as *const RoutingInfo as *mut RoutingInfo,
+                        out as *mut RoutingInfo,
+                    )
                 },
                 None => K_NOT_IMPLEMENTED,
             },
@@ -1477,7 +1552,13 @@ impl IComponent {
     }
 
     /// `tresult activateBus(MediaType type, BusDirection dir, int32 index, TBool state)`
-    pub fn activate_bus(&self, media: MediaType, dir: BusDirection, index: i32, state: bool) -> TResult {
+    pub fn activate_bus(
+        &self,
+        media: MediaType,
+        dir: BusDirection,
+        index: i32,
+        state: bool,
+    ) -> TResult {
         match (self.vtable(), self.as_ptr()) {
             (Some(vt), this) => match vt.activate_bus {
                 // SAFETY: `this` is live; the remaining arguments are scalars.
@@ -1530,7 +1611,11 @@ impl IComponent {
 
 impl IAudioProcessor {
     /// `tresult setBusArrangements(...)`
-    pub fn set_bus_arrangements(&self, inputs: &mut [SpeakerArrangement], outputs: &mut [SpeakerArrangement]) -> TResult {
+    pub fn set_bus_arrangements(
+        &self,
+        inputs: &mut [SpeakerArrangement],
+        outputs: &mut [SpeakerArrangement],
+    ) -> TResult {
         match (self.vtable(), self.as_ptr()) {
             (Some(vt), this) => match vt.set_bus_arrangements {
                 // SAFETY: both slices are valid for their stated lengths, which
@@ -1551,7 +1636,12 @@ impl IAudioProcessor {
     }
 
     /// `tresult getBusArrangement(BusDirection dir, int32 index, SpeakerArrangement* arr)`
-    pub fn get_bus_arrangement(&self, dir: BusDirection, index: i32, out: &mut SpeakerArrangement) -> TResult {
+    pub fn get_bus_arrangement(
+        &self,
+        dir: BusDirection,
+        index: i32,
+        out: &mut SpeakerArrangement,
+    ) -> TResult {
         match (self.vtable(), self.as_ptr()) {
             (Some(vt), this) => match vt.get_bus_arrangement {
                 // SAFETY: `out` is a valid writable `u64`.
@@ -1727,7 +1817,12 @@ impl IEditController {
     }
 
     /// `tresult getParamStringByValue(ParamID id, ParamValue v, String128 out)`
-    pub fn get_param_string_by_value(&self, id: ParamId, value: ParamValue, out: &mut String128) -> TResult {
+    pub fn get_param_string_by_value(
+        &self,
+        id: ParamId,
+        value: ParamValue,
+        out: &mut String128,
+    ) -> TResult {
         match (self.vtable(), self.as_ptr()) {
             (Some(vt), this) => match vt.get_param_string_by_value {
                 // SAFETY: `out` is exactly a `String128`.
@@ -1739,7 +1834,12 @@ impl IEditController {
     }
 
     /// `tresult getParamValueByString(ParamID id, TChar* s, ParamValue* v)`
-    pub fn get_param_value_by_string(&self, id: ParamId, text: &[TChar], out: &mut ParamValue) -> TResult {
+    pub fn get_param_value_by_string(
+        &self,
+        id: ParamId,
+        text: &[TChar],
+        out: &mut ParamValue,
+    ) -> TResult {
         match (self.vtable(), self.as_ptr()) {
             (Some(vt), this) => match vt.get_param_value_by_string {
                 // SAFETY: `text` is a valid NUL-terminated UTF-16 slice and `out`
@@ -2045,7 +2145,10 @@ impl HostApplication {
             refs: AtomicI32::new(1),
             name: name.encode_utf16().collect(),
         });
-        Owned { ptr: Box::into_raw(boxed), release: host_app_release }
+        Owned {
+            ptr: Box::into_raw(boxed),
+            release: host_app_release,
+        }
     }
 }
 
@@ -2142,7 +2245,9 @@ unsafe extern "system" fn handler_restart_component(this: *mut c_void, _flags: i
     }
     // SAFETY: `this` is a live `ComponentHandler`.
     unsafe {
-        (*(this as *const ComponentHandler)).restart_count.fetch_add(1, Ordering::Relaxed);
+        (*(this as *const ComponentHandler))
+            .restart_count
+            .fetch_add(1, Ordering::Relaxed);
     }
     K_RESULT_OK
 }
@@ -2155,7 +2260,10 @@ impl ComponentHandler {
             refs: AtomicI32::new(1),
             restart_count: AtomicI32::new(0),
         });
-        Owned { ptr: Box::into_raw(boxed), release: handler_release }
+        Owned {
+            ptr: Box::into_raw(boxed),
+            release: handler_release,
+        }
     }
 
     /// How many times the plug-in asked the host to restart it.
@@ -2164,7 +2272,11 @@ impl ComponentHandler {
             return 0;
         }
         // SAFETY: the handle owns a live `ComponentHandler`.
-        unsafe { (*(handle.as_ptr() as *const ComponentHandler)).restart_count.load(Ordering::Relaxed) }
+        unsafe {
+            (*(handle.as_ptr() as *const ComponentHandler))
+                .restart_count
+                .load(Ordering::Relaxed)
+        }
     }
 }
 
@@ -2358,7 +2470,10 @@ impl MemoryStream {
             pos: 0,
             writable: true,
         });
-        Owned { ptr: Box::into_raw(boxed), release: stream_release }
+        Owned {
+            ptr: Box::into_raw(boxed),
+            release: stream_release,
+        }
     }
 
     /// Allocates a read-only stream positioned at the start of `data`.
@@ -2370,7 +2485,10 @@ impl MemoryStream {
             pos: 0,
             writable: false,
         });
-        Owned { ptr: Box::into_raw(boxed), release: stream_release }
+        Owned {
+            ptr: Box::into_raw(boxed),
+            release: stream_release,
+        }
     }
 
     /// A snapshot of everything written to the stream.
@@ -2644,7 +2762,10 @@ impl ParamChanges {
             refs: AtomicI32::new(1),
             queues,
         });
-        Some(Owned { ptr: Box::into_raw(boxed), release: changes_release })
+        Some(Owned {
+            ptr: Box::into_raw(boxed),
+            release: changes_release,
+        })
     }
 }
 
@@ -2661,13 +2782,19 @@ mod tests {
         let back = FUID::from_hex(&id.to_hex()).expect("hex must parse");
         assert_eq!(id, back);
         assert_eq!(FUID::from_hex("22888ddb156e45ae8358b34808190625"), Some(id));
-        assert_eq!(FUID::from_hex("0x22888DDB156E45AE8358B34808190625"), Some(id));
+        assert_eq!(
+            FUID::from_hex("0x22888DDB156E45AE8358B34808190625"),
+            Some(id)
+        );
     }
 
     #[test]
     fn fuid_round_trips_through_4_long_and_guid() {
         let id = FUID::from_4_long(0xE831_FF31, 0xF2D5_4301, 0x928E_BBEE, 0x2569_7802);
-        assert_eq!(id.to_4_long(), (0xE831_FF31, 0xF2D5_4301, 0x928E_BBEE, 0x2569_7802));
+        assert_eq!(
+            id.to_4_long(),
+            (0xE831_FF31, 0xF2D5_4301, 0x928E_BBEE, 0x2569_7802)
+        );
 
         let g = id.to_guid();
         assert!(g.starts_with('{') && g.ends_with('}'), "got {g}");
@@ -2725,11 +2852,20 @@ mod tests {
         // only computes an address, which is always sound.
         unsafe {
             assert_eq!(std::ptr::addr_of!((*p).state) as usize - p as usize, 0);
-            assert_eq!(std::ptr::addr_of!((*p).sample_rate) as usize - p as usize, 8);
-            assert_eq!(std::ptr::addr_of!((*p).project_time_samples) as usize - p as usize, 16);
+            assert_eq!(
+                std::ptr::addr_of!((*p).sample_rate) as usize - p as usize,
+                8
+            );
+            assert_eq!(
+                std::ptr::addr_of!((*p).project_time_samples) as usize - p as usize,
+                16
+            );
             assert_eq!(std::ptr::addr_of!((*p).tempo) as usize - p as usize, 72);
             assert_eq!(std::ptr::addr_of!((*p).chord) as usize - p as usize, 88);
-            assert_eq!(std::ptr::addr_of!((*p).samples_to_next_clock) as usize - p as usize, 104);
+            assert_eq!(
+                std::ptr::addr_of!((*p).samples_to_next_clock) as usize - p as usize,
+                104
+            );
         }
     }
 
@@ -2739,9 +2875,15 @@ mod tests {
         let p = base.as_ptr();
         // SAFETY: address computation only, no memory is read.
         unsafe {
-            assert_eq!(std::ptr::addr_of!((*p).num_inputs) as usize - p as usize, 12);
+            assert_eq!(
+                std::ptr::addr_of!((*p).num_inputs) as usize - p as usize,
+                12
+            );
             assert_eq!(std::ptr::addr_of!((*p).inputs) as usize - p as usize, 24);
-            assert_eq!(std::ptr::addr_of!((*p).process_context) as usize - p as usize, 72);
+            assert_eq!(
+                std::ptr::addr_of!((*p).process_context) as usize - p as usize,
+                72
+            );
         }
     }
 
@@ -2841,7 +2983,10 @@ mod tests {
         let changes = ParamChanges::from_pairs(&[(1, 0.25), (2, 0.75)]).expect("non-empty");
         // SAFETY: `changes` owns a live ParamChanges.
         unsafe {
-            assert_eq!((PARAM_CHANGES_VTBL.get_parameter_count.unwrap())(changes.as_void()), 2);
+            assert_eq!(
+                (PARAM_CHANGES_VTBL.get_parameter_count.unwrap())(changes.as_void()),
+                2
+            );
             let q = (PARAM_CHANGES_VTBL.get_parameter_data.unwrap())(changes.as_void(), 0);
             assert!(!q.is_null());
             assert_eq!((PARAM_QUEUE_VTBL.get_parameter_id.unwrap())(q), 1);
@@ -2856,7 +3001,9 @@ mod tests {
             // Balance the reference `get_parameter_data` handed out.
             (PARAM_QUEUE_VTBL.release.unwrap())(q);
             // Out-of-range index must not read out of bounds.
-            assert!(PARAM_CHANGES_VTBL.get_parameter_data.unwrap()(changes.as_void(), 99).is_null());
+            assert!(
+                PARAM_CHANGES_VTBL.get_parameter_data.unwrap()(changes.as_void(), 99).is_null()
+            );
         }
     }
 }

@@ -101,7 +101,10 @@ mod tests {
         let mut registry = Registry::new();
         register_all(&mut registry);
         let cats = registry.categories();
-        assert_eq!(cats, vec![String::from("Delay"), String::from("Modulation")]);
+        assert_eq!(
+            cats,
+            vec![String::from("Delay"), String::from("Modulation")]
+        );
         assert_eq!(registry.in_category("Delay").len(), 2);
         assert_eq!(registry.in_category("Modulation").len(), 4);
     }
@@ -113,7 +116,11 @@ mod tests {
         for plugin in registry.all() {
             let info = plugin.info();
             assert!(!info.name.is_empty(), "{} has no name", info.id);
-            assert!(!info.description.is_empty(), "{} has no description", info.id);
+            assert!(
+                !info.description.is_empty(),
+                "{} has no description",
+                info.id
+            );
             assert_eq!(info.vendor, "Ferrous Studio");
             assert_eq!(info.inputs.len(), 1, "{}", info.id);
             assert_eq!(info.outputs.len(), 1, "{}", info.id);
@@ -121,7 +128,12 @@ mod tests {
             let mut ids: Vec<u32> = info.params.iter().map(|p| p.id).collect();
             ids.sort_unstable();
             ids.dedup();
-            assert_eq!(ids.len(), info.params.len(), "{} has duplicate ids", info.id);
+            assert_eq!(
+                ids.len(),
+                info.params.len(),
+                "{} has duplicate ids",
+                info.id
+            );
             for p in &info.params {
                 assert!(!p.name.is_empty(), "{} has an unnamed param", info.id);
                 assert!(p.min < p.max, "{}.{} has an empty range", info.id, p.name);
@@ -141,7 +153,13 @@ mod tests {
                     p.name
                 );
                 if p.is_stepped() {
-                    assert!(p.steps > 1, "{}.{} stepped with {} steps", info.id, p.name, p.steps);
+                    assert!(
+                        p.steps > 1,
+                        "{}.{} stepped with {} steps",
+                        info.id,
+                        p.name,
+                        p.steps
+                    );
                 }
             }
         }
@@ -153,7 +171,10 @@ mod tests {
         register_all(&mut registry);
         let expected = [
             ("studio.ferrous.delay_bank", delay_bank::PARAM_COUNT),
-            ("studio.ferrous.multiband_delay", multiband_delay::PARAM_COUNT),
+            (
+                "studio.ferrous.multiband_delay",
+                multiband_delay::PARAM_COUNT,
+            ),
             ("studio.ferrous.vintage_chorus", vintage_chorus::PARAM_COUNT),
             ("studio.ferrous.vintage_phaser", vintage_phaser::PARAM_COUNT),
             ("studio.ferrous.hyper_chorus", hyper_chorus::PARAM_COUNT),
@@ -174,8 +195,16 @@ mod tests {
             proc.prepare(testutil::SR, 256);
             let input = testutil::sine(testutil::SR, 440.0, 2_048);
             let (l, r) = testutil::run_blocks(proc.as_mut(), &input, &input, 128);
-            assert!(testutil::all_finite(&l), "{} produced NaN", plugin.info().id);
-            assert!(testutil::all_finite(&r), "{} produced NaN", plugin.info().id);
+            assert!(
+                testutil::all_finite(&l),
+                "{} produced NaN",
+                plugin.info().id
+            );
+            assert!(
+                testutil::all_finite(&r),
+                "{} produced NaN",
+                plugin.info().id
+            );
             assert!(proc.tail_seconds() >= 0.0);
             assert_eq!(proc.latency_samples(), 0);
         }
@@ -185,10 +214,17 @@ mod tests {
     fn delays_report_a_tail_and_modulators_stay_bounded() {
         let mut registry = Registry::new();
         register_all(&mut registry);
-        for id in ["studio.ferrous.delay_bank", "studio.ferrous.multiband_delay"] {
+        for id in [
+            "studio.ferrous.delay_bank",
+            "studio.ferrous.multiband_delay",
+        ] {
             let plugin = registry.find(id).expect(id);
             let proc = plugin.create();
-            assert!(proc.tail_seconds() > 0.0, "{id} tail {}", proc.tail_seconds());
+            assert!(
+                proc.tail_seconds() > 0.0,
+                "{id} tail {}",
+                proc.tail_seconds()
+            );
         }
     }
 

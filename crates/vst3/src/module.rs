@@ -29,8 +29,8 @@ use std::path::{Path, PathBuf};
 use libloading::Library;
 
 use crate::com::{
-    self, read_char8, read_char16, FUID, FUnknown, IPluginFactory, IPluginFactory3VTable, PClassInfo,
-    PClassInfo2, PFactoryInfo, K_AUDIO_EFFECT_CLASS, K_RESULT_OK,
+    self, read_char16, read_char8, FUnknown, IPluginFactory, IPluginFactory3VTable, PClassInfo,
+    PClassInfo2, PFactoryInfo, FUID, K_AUDIO_EFFECT_CLASS, K_RESULT_OK,
 };
 use crate::host::Vst3Error;
 
@@ -220,13 +220,18 @@ impl Factory {
 
     /// Enumerates only `kVstAudioEffectClass` entries.
     pub fn audio_effect_classes(&self) -> Vec<ClassInfo> {
-        self.classes().into_iter().filter(|c| c.is_audio_effect()).collect()
+        self.classes()
+            .into_iter()
+            .filter(|c| c.is_audio_effect())
+            .collect()
     }
 
     /// Creates a component instance for `cid`.
     pub(crate) fn create_component(&self, cid: &FUID) -> Result<com::IComponent, Vst3Error> {
         let mut raw: *mut c_void = std::ptr::null_mut();
-        let r = self.factory.create_instance(cid, &com::iid::ICOMPONENT, &mut raw);
+        let r = self
+            .factory
+            .create_instance(cid, &com::iid::ICOMPONENT, &mut raw);
         if r != K_RESULT_OK || raw.is_null() {
             return Err(Vst3Error::Instantiate(format!(
                 "factory refused IComponent for {cid} (tresult {r:#x})"
@@ -243,7 +248,9 @@ impl Factory {
     /// Creates an edit controller instance for `cid`.
     pub(crate) fn create_controller(&self, cid: &FUID) -> Result<com::IEditController, Vst3Error> {
         let mut raw: *mut c_void = std::ptr::null_mut();
-        let r = self.factory.create_instance(cid, &com::iid::IEDITCONTROLLER, &mut raw);
+        let r = self
+            .factory
+            .create_instance(cid, &com::iid::IEDITCONTROLLER, &mut raw);
         if r != K_RESULT_OK || raw.is_null() {
             return Err(Vst3Error::Instantiate(format!(
                 "factory refused IEditController for {cid} (tresult {r:#x})"
@@ -272,8 +279,11 @@ impl Vst3Module {
         let lib = unsafe { Library::new(&library_path) }
             .map_err(|e| Vst3Error::Load(format!("{}: {e}", library_path.display())))?;
 
-        let mut module =
-            Vst3Module { lib, path: path.to_path_buf(), dll_initialised: false };
+        let mut module = Vst3Module {
+            lib,
+            path: path.to_path_buf(),
+            dll_initialised: false,
+        };
 
         // Windows plug-ins want InitDll called once before use. Others may
         // export it too; if it is absent that is not an error.
@@ -289,7 +299,12 @@ impl Vst3Module {
         // Fail fast on a library that is not a VST 3 plug-in at all, so `open`
         // reports the problem instead of `factory` doing it later.
         // SAFETY: symbol lookup only; the pointer is not called here.
-        let has_entry = unsafe { module.lib.get::<GetPluginFactoryFn>(b"GetPluginFactory\0").is_ok() };
+        let has_entry = unsafe {
+            module
+                .lib
+                .get::<GetPluginFactoryFn>(b"GetPluginFactory\0")
+                .is_ok()
+        };
         if !has_entry {
             return Err(Vst3Error::NoFactory);
         }
@@ -318,8 +333,7 @@ impl Vst3Module {
         }
 
         // SAFETY: the entry point returned a non-null object it has addRef'd.
-        let unk = unsafe { FUnknown::from_owned_raw(raw) }
-            .ok_or(Vst3Error::NoFactory)?;
+        let unk = unsafe { FUnknown::from_owned_raw(raw) }.ok_or(Vst3Error::NoFactory)?;
 
         let factory = IPluginFactory::from_unknown(&unk).ok_or(Vst3Error::NoFactory)?;
         let factory3 = unk.query_interface(&com::iid::IPLUGINFACTORY3);
@@ -364,7 +378,9 @@ impl Drop for Vst3Module {
 
 impl std::fmt::Debug for Vst3Module {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Vst3Module").field("path", &self.path).finish()
+        f.debug_struct("Vst3Module")
+            .field("path", &self.path)
+            .finish()
     }
 }
 
@@ -398,7 +414,10 @@ fn resolve_binary(path: &Path) -> Result<PathBuf, Vst3Error> {
         return Ok(path.to_path_buf());
     }
 
-    Err(Vst3Error::Load(format!("no such file or directory: {}", path.display())))
+    Err(Vst3Error::Load(format!(
+        "no such file or directory: {}",
+        path.display()
+    )))
 }
 
 /// `<bundle>/Contents/<platform-arch-dir>`.
@@ -425,7 +444,10 @@ fn bundle_platform_dir(bundle: &Path) -> PathBuf {
 fn bundle_binary(bundle: &Path, stem: &str) -> PathBuf {
     #[cfg(target_os = "linux")]
     {
-        bundle.join("Contents").join("x86_64-linux").join(format!("{stem}.so"))
+        bundle
+            .join("Contents")
+            .join("x86_64-linux")
+            .join(format!("{stem}.so"))
     }
     #[cfg(target_os = "macos")]
     {
@@ -433,7 +455,10 @@ fn bundle_binary(bundle: &Path, stem: &str) -> PathBuf {
     }
     #[cfg(target_os = "windows")]
     {
-        bundle.join("Contents").join("x86_64-win").join(format!("{stem}.vst3"))
+        bundle
+            .join("Contents")
+            .join("x86_64-win")
+            .join(format!("{stem}.vst3"))
     }
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
     {

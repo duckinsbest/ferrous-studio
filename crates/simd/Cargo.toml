@@ -16,5 +16,3 @@ path = "src/bin/bench.rs"
 
 [dependencies]
 
-
-[workspace]

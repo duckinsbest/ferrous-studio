@@ -25,11 +25,11 @@ use std::path::{Path, PathBuf};
 use fs_plugin_api as api;
 
 use crate::com::{
-    self, read_char16, succeeded, AudioBusBuffers, BusInfo, ComponentHandler, FUID, HostApplication,
+    self, read_char16, succeeded, AudioBusBuffers, BusInfo, ComponentHandler, HostApplication,
     IAudioProcessor, IComponent, IEditController, MemoryStream, Owned, ParamChanges, ParameterInfo,
-    ProcessContext, ProcessData, ProcessSetup, K_AUDIO, K_MAIN, K_OUTPUT, K_PLAYING, K_REALTIME,
-    K_SAMPLE_32, K_TEMPO_VALID, K_TIME_SIG_VALID, K_PROJECT_TIME_MUSIC_VALID,
-    K_BAR_POSITION_VALID,
+    ProcessContext, ProcessData, ProcessSetup, FUID, K_AUDIO, K_BAR_POSITION_VALID, K_MAIN,
+    K_OUTPUT, K_PLAYING, K_PROJECT_TIME_MUSIC_VALID, K_REALTIME, K_SAMPLE_32, K_TEMPO_VALID,
+    K_TIME_SIG_VALID,
 };
 use crate::module::{ClassInfo, Vst3Module};
 
@@ -164,7 +164,10 @@ impl Vst3Host {
             if !is_bundle {
                 continue;
             }
-            out.push(Vst3Entry { classes: classes_of(&path), path });
+            out.push(Vst3Entry {
+                classes: classes_of(&path),
+                path,
+            });
         }
         out.sort_by(|a, b| a.path.cmp(&b.path));
         out
@@ -304,7 +307,9 @@ impl Vst3Plugin {
             return Err(Vst3Error::Unsupported("block_size must be non-zero".into()));
         }
         if !(sample_rate.is_finite() && sample_rate > 0.0) {
-            return Err(Vst3Error::Unsupported(format!("bad sample rate {sample_rate}")));
+            return Err(Vst3Error::Unsupported(format!(
+                "bad sample rate {sample_rate}"
+            )));
         }
         let class = entry.classes.get(class_index).ok_or(Vst3Error::NoClass)?;
 
@@ -643,11 +648,16 @@ impl Vst3Plugin {
             let nch = self.scratch.in_channels[bus];
             for c in 0..nch {
                 let base = (off + c) * block;
-                self.scratch.in_ch[off + c] = self.scratch.in_samples[base..base + block].as_mut_ptr();
+                self.scratch.in_ch[off + c] =
+                    self.scratch.in_samples[base..base + block].as_mut_ptr();
             }
             self.scratch.in_buses[bus] = AudioBusBuffers {
                 num_channels: nch as i32,
-                silence_flags: if nch >= 64 { u64::MAX } else { (1u64 << nch) - 1 },
+                silence_flags: if nch >= 64 {
+                    u64::MAX
+                } else {
+                    (1u64 << nch) - 1
+                },
                 channel_buffers: self.scratch.in_ch[off..].as_mut_ptr(),
             };
         }
@@ -655,10 +665,21 @@ impl Vst3Plugin {
         // ── transport ───────────────────────────────────────────────────
         let mut ctx = ProcessContext::default();
         ctx.sample_rate = self.sample_rate as f64;
-        ctx.state =
-            K_PLAYING | K_TEMPO_VALID | K_PROJECT_TIME_MUSIC_VALID | K_TIME_SIG_VALID | K_BAR_POSITION_VALID;
-        ctx.tempo = if bpm.is_finite() && bpm > 0.0 { bpm } else { 120.0 };
-        ctx.project_time_music = if position_beats.is_finite() { position_beats } else { 0.0 };
+        ctx.state = K_PLAYING
+            | K_TEMPO_VALID
+            | K_PROJECT_TIME_MUSIC_VALID
+            | K_TIME_SIG_VALID
+            | K_BAR_POSITION_VALID;
+        ctx.tempo = if bpm.is_finite() && bpm > 0.0 {
+            bpm
+        } else {
+            120.0
+        };
+        ctx.project_time_music = if position_beats.is_finite() {
+            position_beats
+        } else {
+            0.0
+        };
         ctx.project_time_samples = if bpm.is_finite() && bpm > 0.0 {
             (position_beats * 60.0 / bpm * self.sample_rate as f64) as i64
         } else {
@@ -713,7 +734,11 @@ impl Vst3Plugin {
 
         let comp = MemoryStream::new_writable();
         let r = self.component.get_state(comp.as_void());
-        let comp_bytes = if succeeded(r) { MemoryStream::contents(&comp) } else { Vec::new() };
+        let comp_bytes = if succeeded(r) {
+            MemoryStream::contents(&comp)
+        } else {
+            Vec::new()
+        };
         out.extend_from_slice(&(comp_bytes.len() as u32).to_le_bytes());
         out.extend_from_slice(&comp_bytes);
 
@@ -927,7 +952,10 @@ mod tests {
 
     #[test]
     fn instantiate_rejects_out_of_range_class_index() {
-        let entry = Vst3Entry { path: PathBuf::from("/nonexistent/Foo.vst3"), classes: Vec::new() };
+        let entry = Vst3Entry {
+            path: PathBuf::from("/nonexistent/Foo.vst3"),
+            classes: Vec::new(),
+        };
         let err = Vst3Plugin::instantiate(&entry, 0, 48_000.0, 512).unwrap_err();
         assert_eq!(err, Vst3Error::NoClass);
         let err = Vst3Plugin::instantiate(&entry, 7, 48_000.0, 512).unwrap_err();

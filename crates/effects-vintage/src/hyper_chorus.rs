@@ -439,7 +439,10 @@ mod tests {
         let (l, r) = run_blocks(&mut p, &input, &input, 256);
         let diff: f32 = l.iter().zip(r.iter()).map(|(a, b)| (a - b).abs()).sum();
         let energy: f32 = l.iter().map(|a| a.abs()).sum();
-        assert!(diff > energy * 0.05, "channels too similar: diff {diff} energy {energy}");
+        assert!(
+            diff > energy * 0.05,
+            "channels too similar: diff {diff} energy {energy}"
+        );
         assert!(rms(&l[4_000..]) > 1e-3);
     }
 
@@ -450,14 +453,10 @@ mod tests {
         p.set_param(P_WIDTH, 1.0);
         let input = sine(SR, 220.0, 24_000);
         let (l, r) = run_blocks(&mut p, &input, &input, 256);
-        let corr: f32 = l
-            .iter()
-            .zip(r.iter())
-            .map(|(a, b)| a * b)
-            .sum::<f32>()
+        let corr: f32 = l.iter().zip(r.iter()).map(|(a, b)| a * b).sum::<f32>()
             / (l.iter().map(|a| a * a).sum::<f32>().sqrt()
                 * r.iter().map(|b| b * b).sum::<f32>().sqrt())
-                .max(1e-9);
+            .max(1e-9);
         assert!(corr < 0.999, "channels fully correlated: {corr}");
     }
 

@@ -15,9 +15,7 @@ use fs_plugin_api::{
     PARAM_AUTOMATABLE, PARAM_LOG, PARAM_SMOOTH, PARAM_STEPPED,
 };
 
-use crate::common::{
-    flush, safe_sr, sanitize, soft_clip, Allpass1, Lfo, Shape, Smooth,
-};
+use crate::common::{flush, safe_sr, sanitize, soft_clip, Allpass1, Lfo, Shape, Smooth};
 
 /// Maximum number of allpass sections.
 pub const MAX_STAGES: usize = 12;
@@ -306,8 +304,8 @@ impl Processor for VintagePhaserProcessor {
                 for ch in 0..2 {
                     let off = if ch == 0 { 0.0 } else { phase_off };
                     let sweep = Self::shape(Shape::Sine.value(phase + off));
-                    let wob = Shape::Sine.value(da + off) * 0.7
-                        + Shape::Sine.value(db + off * 0.5) * 0.3;
+                    let wob =
+                        Shape::Sine.value(da + off) * 0.7 + Shape::Sine.value(db + off * 0.5) * 0.3;
                     self.retune(ch, sweep, drift * wob);
                 }
             }
@@ -332,7 +330,10 @@ impl Processor for VintagePhaserProcessor {
 
     fn set_param(&mut self, id: u32, value: f32) {
         match id {
-            P_STAGES => self.stages = (value.round() as i32).clamp(MIN_STAGES as i32, MAX_STAGES as i32) as usize,
+            P_STAGES => {
+                self.stages =
+                    (value.round() as i32).clamp(MIN_STAGES as i32, MAX_STAGES as i32) as usize
+            }
             P_RATE => {
                 self.rate = value.clamp(0.02, 10.0);
                 self.lfo.set_rate(self.rate, self.sample_rate);
@@ -435,7 +436,10 @@ mod tests {
             min = min.min(r);
             max = max.max(r);
         }
-        assert!(max > 0.0 && (max - min) / max > 0.05, "no sweep movement: {min}..{max}");
+        assert!(
+            max > 0.0 && (max - min) / max > 0.05,
+            "no sweep movement: {min}..{max}"
+        );
     }
 
     #[test]

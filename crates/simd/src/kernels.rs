@@ -1440,8 +1440,10 @@ pub mod arm {
                 let b2 = vdupq_n_f32(coeffs.b2);
                 let a1 = vdupq_n_f32(coeffs.a1);
                 let a2 = vdupq_n_f32(coeffs.a2);
-                let mut z1 = vld1q_f32([states[0].z1, states[1].z1, states[2].z1, states[3].z1].as_ptr());
-                let mut z2 = vld1q_f32([states[0].z2, states[1].z2, states[2].z2, states[3].z2].as_ptr());
+                let mut z1 =
+                    vld1q_f32([states[0].z1, states[1].z1, states[2].z1, states[3].z1].as_ptr());
+                let mut z2 =
+                    vld1q_f32([states[0].z2, states[1].z2, states[2].z2, states[3].z2].as_ptr());
                 let mut out = [0.0f32; 4];
                 for i in 0..n {
                     let x = vld1q_f32([*p0.add(i), *p1.add(i), *p2.add(i), *p3.add(i)].as_ptr());
@@ -1487,11 +1489,7 @@ pub mod arm {
                     let mut acc = vdupq_n_f32(0.0);
                     let mut j = 0usize;
                     while j + 4 <= m {
-                        acc = vfmaq_f32(
-                            acc,
-                            vld1q_f32(tp.add(j)),
-                            vld1q_f32(hp.add(j)),
-                        );
+                        acc = vfmaq_f32(acc, vld1q_f32(tp.add(j)), vld1q_f32(hp.add(j)));
                         j += 4;
                     }
                     let mut sum = vaddvq_f32(acc);
@@ -1803,7 +1801,9 @@ mod tests {
     #[test]
     fn fir_matches_naive_convolution() {
         let mut r = Rng::new(31);
-        let taps: Vec<f32> = (0..17).map(|i| r.f32() * (-0.5f32).powi(i as i32)).collect();
+        let taps: Vec<f32> = (0..17)
+            .map(|i| r.f32() * (-0.5f32).powi(i as i32))
+            .collect();
         for &n in &LENS {
             let x = r.vec(n);
             let mut want = vec![0.0f32; n];

@@ -27,6 +27,7 @@ members = [
     "crates/effects-transient",
     "crates/effects-vintage",
     "crates/plugin-host",
+    "crates/simd",
     "crates/vfx",
     "crates/visual-extra",
     "crates/vst3",

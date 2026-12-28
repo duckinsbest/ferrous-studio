@@ -35,7 +35,11 @@ pub fn sanitize(x: f32) -> f32 {
 /// Padé approximation of `tanh` — saturates smoothly and never overflows.
 #[inline]
 pub fn soft_clip(x: f32) -> f32 {
-    let v = if x.is_finite() { x.clamp(-3.0, 3.0) } else { 0.0 };
+    let v = if x.is_finite() {
+        x.clamp(-3.0, 3.0)
+    } else {
+        0.0
+    };
     let v2 = v * v;
     v * (27.0 + v2) / (27.0 + 9.0 * v2)
 }
@@ -63,7 +67,11 @@ pub fn ms_to_samples(ms: f32, sample_rate: f32) -> f32 {
 /// Returns `(left, right)` with `left² + right² == 1`.
 #[inline]
 pub fn pan_gains(position: f32) -> (f32, f32) {
-    let p = if position.is_finite() { position.clamp(-1.0, 1.0) } else { 0.0 };
+    let p = if position.is_finite() {
+        position.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    };
     let theta = (p + 1.0) * 0.25 * PI;
     (theta.cos(), theta.sin())
 }
@@ -98,7 +106,11 @@ pub struct DelayLine {
 impl DelayLine {
     /// Empty line; call [`DelayLine::prepare`] before use.
     pub fn new() -> Self {
-        Self { buf: Vec::new(), mask: 0, write: 0 }
+        Self {
+            buf: Vec::new(),
+            mask: 0,
+            write: 0,
+        }
     }
 
     /// Allocates (or reuses) a buffer holding at least `max_samples` frames.
@@ -226,22 +238,33 @@ pub struct Biquad {
 impl Biquad {
     /// Identity filter: passes the signal through untouched.
     pub fn new() -> Self {
-        Self { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0, x1: 0.0, x2: 0.0, y1: 0.0, y2: 0.0 }
+        Self {
+            b0: 1.0,
+            b1: 0.0,
+            b2: 0.0,
+            a1: 0.0,
+            a2: 0.0,
+            x1: 0.0,
+            x2: 0.0,
+            y1: 0.0,
+            y2: 0.0,
+        }
     }
 
     /// Configures the filter from a shape, corner frequency, quality and shelf gain.
-    pub fn set(
-        &mut self,
-        kind: FilterKind,
-        sample_rate: f32,
-        freq: f32,
-        q: f32,
-        gain_db: f32,
-    ) {
+    pub fn set(&mut self, kind: FilterKind, sample_rate: f32, freq: f32, q: f32, gain_db: f32) {
         let sr = safe_sr(sample_rate);
         let nyquist = sr * 0.49;
-        let f = if freq.is_finite() { freq.clamp(5.0, nyquist) } else { 1_000.0 };
-        let q = if q.is_finite() { q.clamp(0.05, 16.0) } else { 0.707 };
+        let f = if freq.is_finite() {
+            freq.clamp(5.0, nyquist)
+        } else {
+            1_000.0
+        };
+        let q = if q.is_finite() {
+            q.clamp(0.05, 16.0)
+        } else {
+            0.707
+        };
         let w0 = TAU * f / sr;
         let cos_w0 = w0.cos();
         let sin_w0 = w0.sin();
@@ -255,10 +278,24 @@ impl Biquad {
             }
             FilterKind::HighPass => {
                 let b0 = (1.0 + cos_w0) * 0.5;
-                (b0, -(1.0 + cos_w0), b0, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha)
+                (
+                    b0,
+                    -(1.0 + cos_w0),
+                    b0,
+                    1.0 + alpha,
+                    -2.0 * cos_w0,
+                    1.0 - alpha,
+                )
             }
             FilterKind::BandPass => (alpha, 0.0, -alpha, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha),
-            FilterKind::Notch => (1.0, -2.0 * cos_w0, 1.0, 1.0 + alpha, -2.0 * cos_w0, 1.0 - alpha),
+            FilterKind::Notch => (
+                1.0,
+                -2.0 * cos_w0,
+                1.0,
+                1.0 + alpha,
+                -2.0 * cos_w0,
+                1.0 - alpha,
+            ),
             FilterKind::HighShelf | FilterKind::LowShelf => {
                 let amp = 10f32.powf(gain_db.clamp(-30.0, 30.0) / 40.0);
                 let sq = amp.sqrt();
@@ -351,7 +388,10 @@ pub struct Lr4 {
 impl Lr4 {
     /// Unconfigured leg; call [`Lr4::lowpass`] or [`Lr4::highpass`].
     pub fn new() -> Self {
-        Self { s1: Biquad::new(), s2: Biquad::new() }
+        Self {
+            s1: Biquad::new(),
+            s2: Biquad::new(),
+        }
     }
 
     /// Configures both sections as low-pass at `freq`.
@@ -403,17 +443,29 @@ impl Default for Allpass1 {
 impl Allpass1 {
     /// Identity section with no phase rotation.
     pub fn new() -> Self {
-        Self { coeff: 0.0, x1: 0.0, y1: 0.0 }
+        Self {
+            coeff: 0.0,
+            x1: 0.0,
+            y1: 0.0,
+        }
     }
 
     /// Places the section's 90° point at `freq` Hz.
     pub fn set_freq(&mut self, sample_rate: f32, freq: f32) {
         let sr = safe_sr(sample_rate);
-        let f = if freq.is_finite() { freq.clamp(10.0, sr * 0.45) } else { 500.0 };
+        let f = if freq.is_finite() {
+            freq.clamp(10.0, sr * 0.45)
+        } else {
+            500.0
+        };
         // Bilinear allpass: the 90° point lands on `freq`.
         let t = (PI * f / sr).tan();
         let a = (1.0 - t) / (1.0 + t);
-        self.coeff = if a.is_finite() { a.clamp(-0.9999, 0.9999) } else { 0.0 };
+        self.coeff = if a.is_finite() {
+            a.clamp(-0.9999, 0.9999)
+        } else {
+            0.0
+        };
     }
 
     /// Clears the section history.
@@ -470,7 +522,10 @@ pub struct Lfo {
 impl Lfo {
     /// Creates a stopped oscillator with the given starting phase.
     pub fn new(phase: f32) -> Self {
-        Self { phase: wrap01(phase), inc: 0.0 }
+        Self {
+            phase: wrap01(phase),
+            inc: 0.0,
+        }
     }
 
     /// Sets the rate in Hz, clamped to half the sample rate.
@@ -531,7 +586,11 @@ impl Default for Compander {
 impl Compander {
     /// Builds a compander whose unity point sits at `unity` (linear amplitude).
     pub fn new(unity: f32) -> Self {
-        let u = if unity.is_finite() && unity > 0.0 { unity } else { 0.5 };
+        let u = if unity.is_finite() && unity > 0.0 {
+            unity
+        } else {
+            0.5
+        };
         Self { unity: u }
     }
 
@@ -570,7 +629,9 @@ pub struct WhiteNoise {
 impl WhiteNoise {
     /// Seeds the generator; a zero seed is remapped so the sequence never sticks.
     pub fn new(seed: u32) -> Self {
-        Self { state: if seed == 0 { 0x9E37_79B9 } else { seed } }
+        Self {
+            state: if seed == 0 { 0x9E37_79B9 } else { seed },
+        }
     }
 
     /// Returns the next sample in `-1.0..1.0`.
@@ -597,7 +658,10 @@ pub struct Smooth {
 impl Smooth {
     /// Starts at `initial` with the given time constant in milliseconds.
     pub fn new(initial: f32, sample_rate: f32, time_ms: f32) -> Self {
-        let mut s = Self { value: initial, coeff: 1.0 };
+        let mut s = Self {
+            value: initial,
+            coeff: 1.0,
+        };
         s.set_time(time_ms, sample_rate);
         s
     }
@@ -605,7 +669,11 @@ impl Smooth {
     /// Sets the smoothing time constant; `0 ms` disables smoothing.
     pub fn set_time(&mut self, time_ms: f32, sample_rate: f32) {
         let sr = safe_sr(sample_rate);
-        let t = if time_ms.is_finite() { time_ms.max(0.0) } else { 0.0 };
+        let t = if time_ms.is_finite() {
+            time_ms.max(0.0)
+        } else {
+            0.0
+        };
         self.coeff = if t <= 0.0 {
             1.0
         } else {

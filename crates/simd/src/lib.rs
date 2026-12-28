@@ -43,7 +43,6 @@ pub mod kernels;
 
 pub use dispatch::{describe, detected, SimdLevel};
 pub use kernels::{
-    add_into, biquad_process, biquad_process4, conv_into, deinterleave, fir_process,
-    gain_pan_into, interleave_into, mix_into, peak, rms, scale_into, soft_clip_into, BiquadCoeffs,
-    BiquadState,
+    add_into, biquad_process, biquad_process4, conv_into, deinterleave, fir_process, gain_pan_into,
+    interleave_into, mix_into, peak, rms, scale_into, soft_clip_into, BiquadCoeffs, BiquadState,
 };

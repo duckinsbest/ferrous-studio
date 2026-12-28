@@ -187,12 +187,16 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
         // scale_into: dst *= g
         {
             let mut c = (vec![0.0f32; n], signal(n, 3));
-            let s = measure(&mut c, |c| c.0.copy_from_slice(&c.1), |c| {
-                scalar::scale_into(&mut c.0, 0.737)
-            });
-            let v = measure(&mut c, |c| c.0.copy_from_slice(&c.1), |c| {
-                kernels::scale_into(&mut c.0, 0.737)
-            });
+            let s = measure(
+                &mut c,
+                |c| c.0.copy_from_slice(&c.1),
+                |c| scalar::scale_into(&mut c.0, 0.737),
+            );
+            let v = measure(
+                &mut c,
+                |c| c.0.copy_from_slice(&c.1),
+                |c| kernels::scale_into(&mut c.0, 0.737),
+            );
             push(&mut out, "scale_into", n, s, v, 2 * n);
         }
 
@@ -206,12 +210,7 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
 
         // gain_pan_into: stereo gain write
         {
-            let mut c = (
-                vec![0.0f32; n],
-                vec![0.0f32; n],
-                signal(n, 6),
-                signal(n, 7),
-            );
+            let mut c = (vec![0.0f32; n], vec![0.0f32; n], signal(n, 6), signal(n, 7));
             let s = measure(
                 &mut c,
                 |_| {},
@@ -229,12 +228,16 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
         // to be restored between reps or it would decay into denormals.
         {
             let mut c = (vec![0.0f32; n], signal(n, 8));
-            let s = measure(&mut c, |c| c.0.copy_from_slice(&c.1), |c| {
-                scalar::soft_clip_into(&mut c.0)
-            });
-            let v = measure(&mut c, |c| c.0.copy_from_slice(&c.1), |c| {
-                kernels::soft_clip_into(&mut c.0)
-            });
+            let s = measure(
+                &mut c,
+                |c| c.0.copy_from_slice(&c.1),
+                |c| scalar::soft_clip_into(&mut c.0),
+            );
+            let v = measure(
+                &mut c,
+                |c| c.0.copy_from_slice(&c.1),
+                |c| kernels::soft_clip_into(&mut c.0),
+            );
             push(&mut out, "soft_clip_into", n, s, v, 2 * n);
         }
 
@@ -296,11 +299,7 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
 
         // deinterleave
         {
-            let mut c = (
-                vec![0.0f32; n],
-                vec![0.0f32; n],
-                signal(2 * n, 13),
-            );
+            let mut c = (vec![0.0f32; n], vec![0.0f32; n], signal(2 * n, 13));
             let s = measure(
                 &mut c,
                 |_| {},
@@ -360,12 +359,7 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
                 },
                 |c| {
                     scalar::biquad_process4(
-                        &coeffs,
-                        &mut c.8,
-                        &mut c.0,
-                        &mut c.1,
-                        &mut c.2,
-                        &mut c.3,
+                        &coeffs, &mut c.8, &mut c.0, &mut c.1, &mut c.2, &mut c.3,
                     )
                 },
             );
@@ -380,12 +374,7 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
                 },
                 |c| {
                     kernels::biquad_process4(
-                        &coeffs,
-                        &mut c.8,
-                        &mut c.0,
-                        &mut c.1,
-                        &mut c.2,
-                        &mut c.3,
+                        &coeffs, &mut c.8, &mut c.0, &mut c.1, &mut c.2, &mut c.3,
                     )
                 },
             );
@@ -456,12 +445,14 @@ pub fn report(results: &[BenchResult]) -> String {
             .map(|r| r.speedup.max(1e-6).ln())
             .sum::<f32>()
             / results.len() as f32;
-        let best = results
-            .iter()
-            .fold(results[0], |a, b| if b.speedup > a.speedup { *b } else { a });
-        let worst = results
-            .iter()
-            .fold(results[0], |a, b| if b.speedup < a.speedup { *b } else { a });
+        let best = results.iter().fold(
+            results[0],
+            |a, b| if b.speedup > a.speedup { *b } else { a },
+        );
+        let worst = results.iter().fold(
+            results[0],
+            |a, b| if b.speedup < a.speedup { *b } else { a },
+        );
         s.push_str(&format!(
             "geomean {:.2}x | best {} {:.2}x | worst {} {:.2}x | level {}\n",
             geo.exp(),

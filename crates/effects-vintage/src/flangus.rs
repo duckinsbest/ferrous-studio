@@ -364,7 +364,10 @@ mod tests {
         let (l, r) = run_blocks(&mut p, &input, &input, 256);
         let diff: f32 = l.iter().zip(r.iter()).map(|(a, b)| (a - b).abs()).sum();
         let energy: f32 = l.iter().map(|a| a.abs()).sum();
-        assert!(diff > energy * 0.05, "combs identical: diff {diff} energy {energy}");
+        assert!(
+            diff > energy * 0.05,
+            "combs identical: diff {diff} energy {energy}"
+        );
     }
 
     #[test]
