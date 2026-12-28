@@ -278,7 +278,7 @@ impl Processor for EquoProcessor {
     }
 
     fn set_param(&mut self, id: u32, value: f32) {
-        if id >= ids::BAND_A && id < ids::BAND_A + BANDS as u32 {
+        if id < ids::BAND_A + BANDS as u32 {
             self.gains_a[(id - ids::BAND_A) as usize] = sane(value, -18.0, 18.0);
             self.dirty = true;
         } else if id >= ids::BAND_B && id < ids::BAND_B + BANDS as u32 {
@@ -298,7 +298,7 @@ impl Processor for EquoProcessor {
     }
 
     fn get_param(&self, id: u32) -> f32 {
-        if id >= ids::BAND_A && id < ids::BAND_A + BANDS as u32 {
+        if id < ids::BAND_A + BANDS as u32 {
             self.gains_a[(id - ids::BAND_A) as usize]
         } else if id >= ids::BAND_B && id < ids::BAND_B + BANDS as u32 {
             self.gains_b[(id - ids::BAND_B) as usize]

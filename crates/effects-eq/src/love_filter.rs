@@ -110,7 +110,7 @@ impl Stage {
     }
 
     fn q(&self) -> f32 {
-        (0.707_106_8 + self.resonance.clamp(0.0, 1.0) * 15.0).clamp(0.05, 30.0)
+        (std::f32::consts::FRAC_1_SQRT_2 + self.resonance.clamp(0.0, 1.0) * 15.0).clamp(0.05, 30.0)
     }
 
     fn refresh(&mut self, octave_offset: f32, sample_rate: f32) {

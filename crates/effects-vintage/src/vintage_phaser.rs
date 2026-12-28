@@ -257,7 +257,8 @@ impl VintagePhaserProcessor {
         let factor = 2f32.powf(self.depth.clamp(0.0, 1.0) * 2.0 * sweep);
         for s in 0..stages {
             let phase_off = s as f32 * 0.37;
-            let wobble = 1.0 + drift * 0.22 * ((phase_off * 6.283).sin() * 0.6 + 0.4);
+            let wobble =
+                1.0 + drift * 0.22 * ((phase_off * std::f32::consts::TAU).sin() * 0.6 + 0.4);
             let f = self.centre * factor * MISMATCH[s] * wobble;
             self.sections[ch][s].set_freq(sr, f);
         }

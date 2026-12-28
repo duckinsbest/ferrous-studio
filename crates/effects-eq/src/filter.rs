@@ -33,7 +33,7 @@ const LFO_OCTAVES: f32 = 4.0;
 
 /// Butterworth pole-Q tables for 2, 4 and 8 poles.
 const BUTTERWORTH: [[f32; 4]; 3] = [
-    [0.707_106_8, 0.0, 0.0, 0.0],
+    [std::f32::consts::FRAC_1_SQRT_2, 0.0, 0.0, 0.0],
     [0.541_196_1, 1.306_563_0, 0.0, 0.0],
     [0.509_795_6, 0.601_344_6, 0.899_976_2, 2.562_915_2],
 ];

@@ -19,7 +19,7 @@ use fs_plugin_api::{
 use crate::biquad::{design, Biquad, Coeffs, FilterType};
 
 /// Butterworth Q for the shelf and cut sections.
-const BUTTERWORTH_Q: f32 = 0.707_106_8;
+const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 /// At or below this cutoff the low cut is out of circuit.
 const LOW_CUT_BYPASS: f32 = 20.5;

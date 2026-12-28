@@ -260,11 +260,15 @@ impl ParamEqProcessor {
         for (i, band) in bands.iter_mut().enumerate() {
             band.freq = DEFAULT_FREQ[i];
         }
-        bands[0] = Band::new(FilterType::LowShelf, DEFAULT_FREQ[0], 0.707_106_8);
+        bands[0] = Band::new(
+            FilterType::LowShelf,
+            DEFAULT_FREQ[0],
+            std::f32::consts::FRAC_1_SQRT_2,
+        );
         bands[BAND_COUNT - 1] = Band::new(
             FilterType::HighShelf,
             DEFAULT_FREQ[BAND_COUNT - 1],
-            0.707_106_8,
+            std::f32::consts::FRAC_1_SQRT_2,
         );
         bands
     }
@@ -577,7 +581,7 @@ mod tests {
         let base = BAND_ID_BASE + 3 * BAND_STRIDE;
         p.set_param(base, FilterType::LowPass.index() as f32);
         p.set_param(base + 1, 500.0);
-        p.set_param(base + 3, 0.707_106_8);
+        p.set_param(base + 3, std::f32::consts::FRAC_1_SQRT_2);
 
         let gain = measure_gain_db(&mut p, 5_000.0, SR, 0.25);
         assert!(gain < -20.0, "5 kHz gain {gain}");

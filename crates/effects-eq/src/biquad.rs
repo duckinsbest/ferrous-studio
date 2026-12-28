@@ -202,7 +202,7 @@ pub fn design(kind: FilterType, freq: f32, q: f32, gain_db: f32, sample_rate: f3
     let q = if q.is_finite() {
         q.clamp(0.05, 40.0)
     } else {
-        0.707_106_8
+        std::f32::consts::FRAC_1_SQRT_2
     };
     let gain_db = if gain_db.is_finite() {
         gain_db.clamp(-60.0, 60.0)

@@ -533,7 +533,7 @@ impl VisualizerProcessor {
             let t = i as f32 / n as f32;
             let z = (t + phase * 0.08).rem_euclid(1.0);
             let size = (base * (0.1 + z * 0.95)).max(2.0);
-            let wob = (phase * 0.9 + t * 6.283_185).sin() * w * 0.02 * self.intensity;
+            let wob = (phase * 0.9 + t * std::f32::consts::TAU).sin() * w * 0.02 * self.intensity;
             push(
                 &mut scene.nodes,
                 limit,
@@ -588,7 +588,7 @@ impl VisualizerProcessor {
         let base = w.min(h) * 0.48 * self.zoom;
         for i in 0..n {
             let t = i as f32 / n as f32;
-            let pulse = (phase * 1.3 + t * 6.283_185).sin() * 0.5 + 0.5;
+            let pulse = (phase * 1.3 + t * std::f32::consts::TAU).sin() * 0.5 + 0.5;
             let r = (base * (0.08 + t * 0.92) * (0.85 + pulse * 0.15 * self.intensity)).max(0.5);
             push(
                 &mut scene.nodes,
@@ -748,9 +748,11 @@ impl VisualizerProcessor {
         let rays = (self.complexity as usize * 16).clamp(16, 240);
         for i in 0..rays {
             let t = i as f32 / rays as f32;
-            let a = t * 6.283_185 + phase * 0.5;
+            let a = t * std::f32::consts::TAU + phase * 0.5;
             let inner = core * 1.05;
-            let outer = base * (0.55 + 0.45 * lvl) * (0.7 + 0.3 * (t * 6.283_185 + phase).sin());
+            let outer = base
+                * (0.55 + 0.45 * lvl)
+                * (0.7 + 0.3 * (t * std::f32::consts::TAU + phase).sin());
             let outer = outer.max(inner + 1.0);
             push(
                 &mut scene.nodes,

@@ -52,6 +52,11 @@
 //! a `// SAFETY:` note naming the invariant it relies on. Nothing outside
 //! `com.rs` and `module.rs` needs `unsafe`.
 
+// The COM boundary is pointer-based by construction. Every method below
+// checks its vtable slot and null before the call, and every unsafe block
+// names the invariant it relies on. Marking these `unsafe fn` would push the
+// burden onto callers who already hold a validated interface wrapper.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 #![allow(non_snake_case)]
 
 use std::ffi::c_void;

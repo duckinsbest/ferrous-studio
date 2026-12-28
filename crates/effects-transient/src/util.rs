@@ -199,13 +199,13 @@ impl Biquad {
         }
     }
 
-    /// Second-order low-pass, RBJ cookbook, Q = 0.7071.
+    /// Second-order low-pass, RBJ cookbook, Q = std::f32::consts::FRAC_1_SQRT_2.
     pub fn lowpass(sample_rate: f32, freq: f32) -> Self {
         let sr = sample_rate.max(1.0);
         let f = freq.clamp(10.0, sr * 0.45);
         let w = 2.0 * std::f32::consts::PI * f / sr;
         let cw = w.cos();
-        let alpha = w.sin() / (2.0 * 0.7071);
+        let alpha = w.sin() / (2.0 * std::f32::consts::FRAC_1_SQRT_2);
         let a0 = 1.0 + alpha;
         let mut s = Self::identity();
         s.b0 = (1.0 - cw) * 0.5 / a0;

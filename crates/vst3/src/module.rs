@@ -23,6 +23,9 @@
 //! and in [`crate::com`]. The public surface — [`Vst3Module::open`],
 //! [`Vst3Module::factory`], [`Vst3Module::classes`] — is safe to call.
 
+// Raw pointers cross this boundary because that is what the VST 3 entry
+// point returns. Every use checks the pointer and the vtable slot first.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
