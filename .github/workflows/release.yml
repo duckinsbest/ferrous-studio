@@ -1,0 +1,122 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build / ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: ferrous-studio-linux-x86_64.tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: ferrous-studio-macos-aarch64.tar.gz
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            archive: ferrous-studio-macos-x86_64.tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: ferrous-studio-windows-x86_64.zip
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev libxkbcommon-dev libgl1-mesa-dev \
+            libwayland-dev libxrandr-dev libxi-dev libxcursor-dev \
+            libfontconfig1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release -p fs-app --target ${{ matrix.target }}
+
+      - name: Package (unix)
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          STAGE="ferrous-studio"
+          mkdir -p "$STAGE"
+          cp "target/${{ matrix.target }}/release/ferrous-studio" "$STAGE/"
+          cp README.md LICENSE "$STAGE/"
+          strip "$STAGE/ferrous-studio" 2>/dev/null || true
+          tar -czf "${{ matrix.archive }}" "$STAGE"
+          shasum -a 256 "${{ matrix.archive }}" > "${{ matrix.archive }}.sha256"
+
+      - name: Package (windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path ferrous-studio | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/ferrous-studio.exe" ferrous-studio/
+          Copy-Item README.md, LICENSE ferrous-studio/
+          Compress-Archive -Path ferrous-studio -DestinationPath "${{ matrix.archive }}"
+          (Get-FileHash "${{ matrix.archive }}" -Algorithm SHA256).Hash.ToLower() + "  ${{ matrix.archive }}" | Out-File -Encoding ascii "${{ matrix.archive }}.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.archive }}
+          path: |
+            ${{ matrix.archive }}
+            ${{ matrix.archive }}.sha256
+
+  publish:
+    name: publish release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List assets
+        run: ls -lh dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Ferrous Studio ${{ github.ref_name }}
+          draft: false
+          generate_release_notes: true
+          body: |
+            A digital audio workstation written entirely in Rust.
+
+            **Download the archive for your platform, extract it, and run the binary.**
+            Linux needs `libasound2` at runtime; Windows and macOS bundle nothing else.
+
+            | platform | archive |
+            |---|---|
+            | Linux x86_64 | `ferrous-studio-linux-x86_64.tar.gz` |
+            | macOS Apple Silicon | `ferrous-studio-macos-aarch64.tar.gz` |
+            | macOS Intel | `ferrous-studio-macos-x86_64.tar.gz` |
+            | Windows x86_64 | `ferrous-studio-windows-x86_64.zip` |
+
+            Verify with the matching `.sha256` file.
+          files: dist/*
