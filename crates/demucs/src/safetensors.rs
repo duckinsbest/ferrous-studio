@@ -92,6 +92,8 @@ pub enum LoadError {
     BadOffsets(String),
     /// The same tensor name appeared twice.
     Duplicate(String),
+    /// A tensor was requested that the file does not contain.
+    Missing(String),
 }
 
 impl fmt::Display for LoadError {
@@ -133,6 +135,7 @@ impl fmt::Display for LoadError {
             ),
             LoadError::BadOffsets(n) => write!(f, "tensor {n:?}: data_offsets not ordered"),
             LoadError::Duplicate(n) => write!(f, "tensor {n:?} appears twice"),
+            LoadError::Missing(n) => write!(f, "no tensor named {n:?} in this checkpoint"),
         }
     }
 }
@@ -239,15 +242,13 @@ impl Weights {
         self.tensors.is_empty()
     }
 
-    /// Borrow a tensor, or fail with [`LoadError::HeaderField`] naming it.
+    /// Borrow a tensor, or fail with [`LoadError::Missing`] naming it.
     ///
     /// Model code uses this instead of `get(..).unwrap()` so a missing key is a
     /// typed error rather than a panic.
     pub fn require(&self, name: &str) -> Result<&Tensor, LoadError> {
-        self.get(name).ok_or_else(|| LoadError::HeaderField {
-            name: name.to_string(),
-            field: "tensor",
-        })
+        self.get(name)
+            .ok_or_else(|| LoadError::Missing(name.to_string()))
     }
 
     /// Insert or replace a tensor.
@@ -952,7 +953,10 @@ mod tests {
     fn require_missing_is_err() {
         let w = Weights::parse(&build(&[("a", "F32", &[1], f32_bytes(&[1.0]))])).unwrap();
         assert!(w.require("a").is_ok());
-        assert!(w.require("nope").is_err());
+        assert_eq!(
+            w.require("nope").unwrap_err(),
+            LoadError::Missing("nope".into())
+        );
         assert!(w.get("nope").is_none());
     }
 

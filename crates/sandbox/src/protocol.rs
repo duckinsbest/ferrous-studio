@@ -300,9 +300,9 @@ pub fn write_request<W: Write + ?Sized>(w: &mut W, req: &Request) -> io::Result<
 pub fn read_request<R: Read + ?Sized>(r: &mut R) -> io::Result<Option<Request>> {
     match read_message(r)? {
         None => Ok(None),
-        Some(bytes) => decode(&bytes).map(Some).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "malformed request payload")
-        }),
+        Some(bytes) => decode(&bytes)
+            .map(Some)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "malformed request payload")),
     }
 }
 
@@ -403,10 +403,7 @@ mod tests {
     #[test]
     fn state_and_shutdown_roundtrip() {
         assert_eq!(decode(&encode(&Request::State)), Some(Request::State));
-        assert_eq!(
-            decode(&encode(&Request::Shutdown)),
-            Some(Request::Shutdown)
-        );
+        assert_eq!(decode(&encode(&Request::Shutdown)), Some(Request::Shutdown));
     }
 
     #[test]
@@ -429,10 +426,7 @@ mod tests {
     fn tags_are_distinct() {
         assert_ne!(TAG_HELLO, TAG_READY);
         assert_eq!(Request::State.tag(), TAG_STATE);
-        assert_eq!(
-            Response::Error(String::new()).tag(),
-            TAG_ERROR
-        );
+        assert_eq!(Response::Error(String::new()).tag(), TAG_ERROR);
     }
 
     #[test]

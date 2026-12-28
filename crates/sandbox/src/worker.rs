@@ -622,6 +622,7 @@ pub fn run_worker_main(args: &[String]) -> i32 {
 mod tests {
     use super::*;
     use crate::test_support;
+    use fs_plugin_api::GainPlugin;
 
     fn cfg(id: &str) -> WorkerConfig {
         let mut c = WorkerConfig::new(id, 48_000.0, 256);

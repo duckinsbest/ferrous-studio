@@ -29,6 +29,7 @@ members = [
     "crates/effects-vintage",
     "crates/input",
     "crates/plugin-host",
+    "crates/sandbox",
     "crates/simd",
     "crates/stems",
     "crates/tensor",

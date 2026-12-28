@@ -311,7 +311,10 @@ mod tests {
         };
         let mut bytes = Vec::new();
         write_frame(&mut bytes, &f).unwrap();
-        assert_eq!(&bytes[HEADER_BYTES..HEADER_BYTES + 4], &1.0f32.to_le_bytes());
+        assert_eq!(
+            &bytes[HEADER_BYTES..HEADER_BYTES + 4],
+            &1.0f32.to_le_bytes()
+        );
         assert_eq!(
             &bytes[HEADER_BYTES + 4..HEADER_BYTES + 8],
             &(-2.0f32).to_le_bytes()

@@ -348,6 +348,134 @@ mod tests {
         }
     }
 
+    /// A song where every channel owns its own material.
+    ///
+    /// `Song::demo()` cannot be used for the stem test: it puts every pattern
+    /// note in one pattern whose only step rows belong to drum channels, so
+    /// [`fs_engine::note_owner`] resolves every note to the first synth and the
+    /// bass channel renders silent when isolated. That is a property of the
+    /// demo project, not of the export path.
+    fn audible_song() -> Song {
+        use fs_model::{
+            Channel, ChannelKind, Clip, DrumKind, DrumSettings, Note, OscSettings, Pattern,
+            SynthSettings, Waveform,
+        };
+
+        let mut song = Song::new_empty();
+        song.name = String::from("stemtest");
+        song.bpm = 120.0;
+        song.length = 4.0;
+        song.loop_enabled = false;
+        song.channels.clear();
+        song.patterns.clear();
+        song.clips.clear();
+
+        let lead_id = song.alloc_id();
+        let mut lead = Channel::new(
+            lead_id,
+            "lead",
+            ChannelKind::Synth(SynthSettings::default()),
+        );
+        lead.mixer_track = 0;
+        song.channels.push(lead);
+
+        let bass_id = song.alloc_id();
+        let mut bass = Channel::new(
+            bass_id,
+            "bass",
+            ChannelKind::Synth(SynthSettings {
+                osc: [
+                    OscSettings {
+                        wave: Waveform::Sine,
+                        coarse: -12,
+                        level: 0.9,
+                        ..Default::default()
+                    },
+                    OscSettings {
+                        wave: Waveform::Sine,
+                        coarse: -24,
+                        level: 0.5,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+        );
+        bass.mixer_track = 1;
+        song.channels.push(bass);
+
+        let kick_id = song.alloc_id();
+        let mut kick = Channel::new(
+            kick_id,
+            "kick",
+            ChannelKind::Drum(DrumSettings {
+                kind: DrumKind::Kick,
+                ..Default::default()
+            }),
+        );
+        kick.mixer_track = 2;
+        song.channels.push(kick);
+
+        let hat_id = song.alloc_id();
+        let mut hat = Channel::new(
+            hat_id,
+            "hat",
+            ChannelKind::Drum(DrumSettings {
+                kind: DrumKind::HatClosed,
+                gain: 0.6,
+                ..Default::default()
+            }),
+        );
+        hat.mixer_track = 3;
+        song.channels.push(hat);
+
+        // One pattern per sounding channel, so note ownership is unambiguous.
+        for (channel_id, pitch, velocity) in [(lead_id, 72u8, 100u8), (bass_id, 40, 110)] {
+            let pattern_id = song.alloc_id();
+            let mut pat = Pattern::new(pattern_id, format!("ch {channel_id}"));
+            pat.length = 4.0;
+            pat.row_mut(channel_id).data[0] = velocity;
+            for i in 0..8 {
+                pat.notes.push(Note {
+                    pitch,
+                    start: i as f32 * 0.5,
+                    length: 0.45,
+                    velocity,
+                });
+            }
+            song.patterns.push(pat);
+            let clip_id = song.alloc_id();
+            song.clips.push(Clip {
+                id: clip_id,
+                pattern_id,
+                start: 0.0,
+                length: 4.0,
+                track: 0,
+            });
+        }
+
+        for channel_id in [kick_id, hat_id] {
+            let pattern_id = song.alloc_id();
+            let mut pat = Pattern::new(pattern_id, format!("drum {channel_id}"));
+            pat.length = 4.0;
+            let row = pat.row_mut(channel_id);
+            for i in (0..8).step_by(2) {
+                row.data[i] = 120;
+            }
+            song.patterns.push(pat);
+            let clip_id = song.alloc_id();
+            song.clips.push(Clip {
+                id: clip_id,
+                pattern_id,
+                start: 0.0,
+                length: 4.0,
+                track: 0,
+            });
+        }
+
+        song
+    }
+
     #[test]
     fn master_export_writes_parsable_riff() {
         let dir = temp_dir("master");
@@ -373,7 +501,7 @@ mod tests {
     #[test]
     fn stems_export_writes_one_non_silent_file_per_channel() {
         let dir = temp_dir("stems");
-        let song = Song::demo();
+        let song = audible_song();
         let channel_count = song.channels.len();
         let mut engine = Engine::new(song, 48_000);
 
@@ -399,7 +527,7 @@ mod tests {
                 .fold(0.0f32, |a, s| a.max(s.abs()));
             assert!(peak > 1e-4, "{path:?} is silent (peak {peak})");
             let name = path.file_name().unwrap().to_string_lossy().to_string();
-            assert!(name.starts_with("demo_"), "unexpected name {name}");
+            assert!(name.starts_with("stemtest_"), "unexpected name {name}");
             assert!(name.ends_with(".wav"), "unexpected name {name}");
         }
         cleanup(&dir);

@@ -92,6 +92,7 @@ pub(crate) fn scale_channels(x: &mut A, gain: &[f32]) {
 /// Weight layout is PyTorch's `[C_out, C_in, K]`; `bias` is `[C_out]`. This is
 /// the straight-line version every shape is checked against; the production
 /// path is [`conv1d`], which lowers to `fs-tensor`'s im2col matmul.
+#[allow(dead_code)] // the reference the shared kernel is checked against
 pub(crate) fn conv1d_scalar(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) -> A {
     let cin = x.s[0];
     let lin = x.s[1];
@@ -136,6 +137,7 @@ pub(crate) fn conv1d_scalar(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: 
 ///
 /// Weight layout is PyTorch's `[C_in, C_out, K]`; output length is
 /// `(L - 1) * stride + K - 2 * pad + out_pad`.
+#[allow(dead_code)]
 pub(crate) fn conv_transpose1d_scalar(
     x: &A,
     w: &A,
@@ -197,6 +199,7 @@ pub(crate) fn conv_transpose1d_scalar(
 ///
 /// Weight layout is `[C_out, C_in, KH, KW]`; `bias` is `[C_out]`. Padding is
 /// symmetric in both spatial axes.
+#[allow(dead_code)]
 pub(crate) fn conv2d_scalar(
     x: &A,
     w: &A,
@@ -263,6 +266,7 @@ pub(crate) fn conv2d_scalar(
 /// Reference transposed 2-D convolution. See [`conv_transpose2d`].
 ///
 /// Weight layout is `[C_in, C_out, KH, KW]` (PyTorch's `ConvTranspose2d`).
+#[allow(dead_code)]
 pub(crate) fn conv_transpose2d_scalar(
     x: &A,
     w: &A,
@@ -360,7 +364,7 @@ fn unbatched(t: Tensor) -> A {
 ///
 /// Weight layout is PyTorch's `[C_out, C_in, K]`; `bias` is `[C_out]`.
 /// Delegates to [`fs_tensor::conv1d`] (im2col + blocked matmul) and agrees with
-/// [`conv1d_scalar`] to float rounding.
+/// `conv1d_scalar` to float rounding.
 pub(crate) fn conv1d(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) -> A {
     let padded = x.s[1] + 2 * pad;
     let k = w.s[2];

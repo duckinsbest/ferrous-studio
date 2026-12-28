@@ -2,40 +2,40 @@
 //!
 //! Nothing here draws widgets; it only decides how everything looks.
 //!
-//! The palette is warm charcoal rather than blue-black: every surface carries a
-//! little red so long sessions do not feel like staring into a void, and text
-//! sits far enough from its background to survive a dim screen.
+//! Violet-black: a near-black canvas, panels tinted toward violet so surfaces
+//! separate without borders, and red reserved for anything that destroys work
+//! (mute, record, clipping). Nothing glows for decoration.
 
 use egui::{Color32, FontId, Rounding, Stroke, TextStyle, Vec2};
 
 /* ───────────────────────────── palette ───────────────────────────── */
 
 /// Deepest background, used behind the editors.
-pub const INK: Color32 = Color32::from_rgb(0x14, 0x12, 0x11);
+pub const INK: Color32 = Color32::from_rgb(0x08, 0x07, 0x0b);
 /// Panel background.
-pub const PANEL: Color32 = Color32::from_rgb(0x1e, 0x1b, 0x19);
+pub const PANEL: Color32 = Color32::from_rgb(0x12, 0x10, 0x1a);
 /// Raised surface inside a panel (strip backgrounds, widget fills).
-pub const PANEL_HI: Color32 = Color32::from_rgb(0x28, 0x24, 0x21);
+pub const PANEL_HI: Color32 = Color32::from_rgb(0x1b, 0x18, 0x26);
 /// Highest surface (hovered rows, popups).
-pub const PANEL_TOP: Color32 = Color32::from_rgb(0x36, 0x30, 0x2b);
+pub const PANEL_TOP: Color32 = Color32::from_rgb(0x26, 0x21, 0x34);
 /// Primary text.
-pub const BONE: Color32 = Color32::from_rgb(0xf2, 0xec, 0xdf);
+pub const BONE: Color32 = Color32::from_rgb(0xe8, 0xe4, 0xf0);
 /// Secondary / disabled text.
-pub const MUTED: Color32 = Color32::from_rgb(0x9a, 0x90, 0x83);
+pub const MUTED: Color32 = Color32::from_rgb(0x8b, 0x84, 0xa3);
 /// Hairline separators and grid lines.
-pub const GRID: Color32 = Color32::from_rgb(0x3a, 0x34, 0x2e);
+pub const GRID: Color32 = Color32::from_rgb(0x2a, 0x25, 0x36);
 /// Stronger grid line, every bar.
-pub const GRID_BAR: Color32 = Color32::from_rgb(0x55, 0x4b, 0x40);
+pub const GRID_BAR: Color32 = Color32::from_rgb(0x3f, 0x37, 0x54);
 /// Primary accent, selection and playhead.
-pub const BLUE: Color32 = Color32::from_rgb(0x6b, 0x9e, 0xe6);
+pub const BLUE: Color32 = Color32::from_rgb(0xa0, 0x6b, 0xff);
 /// Secondary accent, warnings, solo.
-pub const AMBER: Color32 = Color32::from_rgb(0xd9, 0x94, 0x3a);
+pub const AMBER: Color32 = Color32::from_rgb(0xe0, 0x5a, 0x8a);
 /// Alarm, record, mute, clipping.
-pub const RED: Color32 = Color32::from_rgb(0xe8, 0x5f, 0x4a);
+pub const RED: Color32 = Color32::from_rgb(0xff, 0x4d, 0x5e);
 /// Tertiary accent, automation and sends.
-pub const VIOLET: Color32 = Color32::from_rgb(0x9c, 0x7d, 0xdd);
+pub const VIOLET: Color32 = Color32::from_rgb(0x6f, 0x8b, 0xff);
 /// Rising meter colour.
-pub const MINT: Color32 = Color32::from_rgb(0x6f, 0xd0, 0x9a);
+pub const MINT: Color32 = Color32::from_rgb(0x4d, 0xd8, 0xe0);
 
 /* ───────────────────────────── helpers ───────────────────────────── */
 
@@ -78,7 +78,7 @@ pub fn sub_frame() -> egui::Frame {
     egui::Frame::none()
         .fill(PANEL_HI)
         .inner_margin(egui::Margin::symmetric(5.0, 4.0))
-        .rounding(Rounding::same(2.0))
+        .rounding(Rounding::same(3.0))
         .stroke(Stroke::new(1.0_f32, GRID))
 }
 
@@ -116,18 +116,25 @@ pub fn caption(ui: &mut egui::Ui, text: &str) {
 
 /// Full-width section header, for use in a vertical stack.
 ///
-/// Sits on a slightly lighter chip so groups read as groups even at a glance.
+/// A violet-tinted chip with a 2px accent bar on the left, so groups read as
+/// groups without drawing a border around anything.
 pub fn section(ui: &mut egui::Ui, text: &str) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 17.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 18.0), egui::Sense::hover());
+
     ui.painter()
-        .rect_filled(rect, 2.0, PANEL_TOP.gamma_multiply(0.55));
+        .rect_filled(rect, 3.0, PANEL_TOP.gamma_multiply(0.7));
+    ui.painter().rect_filled(
+        egui::Rect::from_min_size(rect.left_top(), Vec2::new(2.0, rect.height())),
+        1.0,
+        BLUE,
+    );
     ui.painter().text(
-        rect.left_center() + Vec2::new(7.0, 0.0),
+        rect.left_center() + Vec2::new(9.0, 0.0),
         egui::Align2::LEFT_CENTER,
         text.to_uppercase(),
         mono(9.5),
-        BONE.gamma_multiply(0.85),
+        BONE.gamma_multiply(0.9),
     );
     ui.add_space(3.0);
 }
@@ -147,10 +154,10 @@ pub fn install(ctx: &egui::Context) {
     visuals.extreme_bg_color = INK;
     visuals.faint_bg_color = PANEL_HI;
     visuals.code_bg_color = INK;
-    visuals.window_rounding = Rounding::same(3.0);
-    visuals.menu_rounding = Rounding::same(3.0);
+    visuals.window_rounding = Rounding::same(4.0);
+    visuals.menu_rounding = Rounding::same(4.0);
     visuals.window_stroke = Stroke::new(1.0_f32, GRID_BAR);
-    visuals.selection.bg_fill = BLUE.gamma_multiply(0.42);
+    visuals.selection.bg_fill = BLUE.gamma_multiply(0.45);
     visuals.selection.stroke = Stroke::new(1.0_f32, BLUE);
     visuals.hyperlink_color = BLUE;
     visuals.warn_fg_color = AMBER;
@@ -166,7 +173,7 @@ pub fn install(ctx: &egui::Context) {
         &mut w.active,
         &mut w.open,
     ] {
-        widget.rounding = Rounding::same(2.0);
+        widget.rounding = Rounding::same(3.0);
         widget.expansion = 0.0;
     }
     w.noninteractive.bg_fill = PANEL;
@@ -181,7 +188,7 @@ pub fn install(ctx: &egui::Context) {
 
     w.hovered.bg_fill = PANEL_TOP;
     w.hovered.weak_bg_fill = PANEL_TOP;
-    w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE.gamma_multiply(0.8));
+    w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE.gamma_multiply(0.85));
     w.hovered.fg_stroke = Stroke::new(1.0_f32, BONE);
 
     w.active.bg_fill = BLUE.gamma_multiply(0.5);

@@ -791,7 +791,7 @@ impl Song {
             for i in 0..16 {
                 let deg = [0u8, 0, 7, 0][i % 4];
                 pat.notes.push(Note {
-                    pitch: 36 + deg,
+                    pitch: 48 + deg,
                     start: i as f32 * 0.5,
                     length: 0.45,
                     velocity: 110,

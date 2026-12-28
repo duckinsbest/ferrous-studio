@@ -128,6 +128,25 @@ impl SandboxedPlugin {
         }
     }
 
+    /// Adopts an already-spawned worker.
+    ///
+    /// Use this when the host manages the worker process itself (a dedicated
+    /// worker binary, a pre-warmed pool, a remote transport). The plugin id and
+    /// restart budget come from the worker's own configuration.
+    pub fn from_worker(worker: Worker, sample_rate: f32, block: usize) -> Self {
+        let config = worker.config().clone();
+        let clamped = config.clamped_block().min(block.max(1));
+        Self {
+            id: config.plugin_id,
+            backend: Backend::Sandboxed(worker),
+            sample_rate,
+            block: clamped,
+            faults: 0,
+            restarts: 0,
+            max_restarts: config.max_restarts,
+        }
+    }
+
     /// Plugin id this instance was built for.
     pub fn plugin_id(&self) -> &str {
         &self.id
@@ -178,7 +197,9 @@ impl SandboxedPlugin {
                 }
             }
             Backend::InProcess {
-                processor, poisoned, ..
+                processor,
+                poisoned,
+                ..
             } => {
                 if *poisoned {
                     return;
@@ -202,7 +223,9 @@ impl SandboxedPlugin {
         let ok = match &mut self.backend {
             Backend::Sandboxed(worker) => worker.process(&mut left[..n], &mut right[..n]).is_ok(),
             Backend::InProcess {
-                processor, poisoned, ..
+                processor,
+                poisoned,
+                ..
             } => {
                 if *poisoned {
                     false
@@ -217,7 +240,7 @@ impl SandboxedPlugin {
                             position_beats: -1.0,
                             playing: false,
                         };
-                        let mut buffer = AudioBuffer {
+                        let buffer = AudioBuffer {
                             left: &mut left[..],
                             right: &mut right[..],
                         };
@@ -291,7 +314,11 @@ fn scrub(buf: &mut [f32]) {
 }
 
 /// Largest block [`SandboxedPlugin`] will hand to a plugin.
-pub const MAX_SANDBOX_BLOCK: usize = MAX_BLOCK.min(MAX_FRAMES);
+pub const MAX_SANDBOX_BLOCK: usize = if MAX_BLOCK < MAX_FRAMES {
+    MAX_BLOCK
+} else {
+    MAX_FRAMES
+};
 
 #[cfg(test)]
 mod tests {
@@ -406,6 +433,85 @@ mod tests {
     #[test]
     fn shutdown_is_clean_in_process() {
         let p = plugin("test.count");
+        p.shutdown();
+    }
+
+    fn worker_args(id: &str) -> Vec<String> {
+        vec![
+            String::from(crate::worker::WORKER_FLAG),
+            String::from(id),
+            String::from(crate::worker::FD_FLAG),
+            String::from("0"),
+        ]
+    }
+
+    fn example_worker() -> Option<std::path::PathBuf> {
+        let exe = std::env::current_exe().ok()?;
+        // The test binary may live under `target/debug/deps` or a nested
+        // build-script layout, so walk up looking for `examples/`.
+        let mut dir = exe.parent()?;
+        for _ in 0..8 {
+            let candidate = dir.join("examples").join("sandbox_worker");
+            if candidate.exists() {
+                return Some(candidate);
+            }
+            dir = dir.parent()?;
+        }
+        None
+    }
+
+    #[test]
+    fn real_child_crash_is_contained() {
+        let Some(program) = example_worker() else {
+            // `cargo test` builds examples; if this crate is built with
+            // `--no-default-targets` the end-to-end check is simply skipped.
+            eprintln!("example worker not built, skipping end-to-end sandbox test");
+            return;
+        };
+        let mut config = WorkerConfig::new("test.worker.crash", 48_000.0, 64);
+        config.max_restarts = 3;
+        config.timeout_ms = 2_000;
+        let args = worker_args("test.worker.crash");
+        let worker = Worker::spawn_with_command(&config, &program, &args)
+            .expect("example worker should complete the handshake");
+        let mut p = SandboxedPlugin::from_worker(worker, 48_000.0, 64);
+        assert!(p.is_isolated());
+        assert_eq!(p.plugin_id(), "test.worker.crash");
+
+        let mut saw_silence = false;
+        for _ in 0..30 {
+            let mut l = vec![0.5f32; 64];
+            let mut r = vec![0.5f32; 64];
+            p.process(&mut l, &mut r);
+            if l.iter().all(|v| *v == 0.0) {
+                saw_silence = true;
+            }
+            assert!(l.iter().all(|v| v.is_finite()));
+        }
+        assert!(saw_silence, "a crashed block must be replaced with silence");
+        assert_eq!(p.faults(), 3, "three crashes, three restarts");
+        assert_eq!(p.restarts(), 0, "restarts live inside the worker");
+    }
+
+    #[test]
+    fn real_child_stays_up_when_plugin_is_healthy() {
+        let Some(program) = example_worker() else {
+            eprintln!("example worker not built, skipping end-to-end sandbox test");
+            return;
+        };
+        let mut config = WorkerConfig::new("studio.ferrous.gain", 48_000.0, 64);
+        config.timeout_ms = 2_000;
+        let args = worker_args("studio.ferrous.gain");
+        let worker = Worker::spawn_with_command(&config, &program, &args)
+            .expect("example worker should complete the handshake");
+        let mut p = SandboxedPlugin::from_worker(worker, 48_000.0, 64);
+        for _ in 0..20 {
+            let mut l = vec![0.25f32; 32];
+            let mut r = vec![0.25f32; 32];
+            p.process(&mut l, &mut r);
+        }
+        assert_eq!(p.faults(), 0);
+        assert!(p.is_isolated());
         p.shutdown();
     }
 }

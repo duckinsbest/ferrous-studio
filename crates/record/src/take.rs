@@ -155,7 +155,7 @@ pub fn detect_tempo(audio: &Audio) -> f32 {
     let mut best_score = f32::MIN;
     let mut scores = Vec::with_capacity(lag_max - lag_min + 1);
     for lag in lag_min..=lag_max {
-        let s = comb_score(&env, lag as f32, rate);
+        let s = comb_score(&env, lag as f32);
         scores.push(s);
         if s > best_score {
             best_score = s;
@@ -179,11 +179,11 @@ pub fn detect_tempo(audio: &Audio) -> f32 {
 
     // Fractional refinement around the chosen lag.
     let mut refined = chosen as f32;
-    let mut refined_score = comb_score(&env, refined, rate);
+    let mut refined_score = comb_score(&env, refined);
     let mut l = (chosen as f32 - 1.0).max(2.0);
     let end = chosen as f32 + 1.0;
     while l <= end {
-        let s = comb_score(&env, l, rate);
+        let s = comb_score(&env, l);
         if s > refined_score {
             refined_score = s;
             refined = l;
@@ -281,8 +281,7 @@ fn autocorr_int(env: &[f32], lag: usize) -> f32 {
 }
 
 /// Four-term comb score for a candidate lag, weighted `1, ½, ¼, ⅛`.
-fn comb_score(env: &[f32], lag: f32, rate: f32) -> f32 {
-    let _ = rate;
+fn comb_score(env: &[f32], lag: f32) -> f32 {
     let weights = [1.0f32, 0.5, 0.25, 0.125];
     let mut sum = 0.0f32;
     let mut norm = 0.0f32;
@@ -315,7 +314,9 @@ fn comb_score(env: &[f32], lag: f32, rate: f32) -> f32 {
 /// non-finite or negative, the take is left exactly as it was.
 ///
 /// Onset detection is a sample-exact threshold scan at 2 % of the take's peak,
-/// so for impulsive material the aligned onset is accurate to the sample.
+/// run against the per-frame peak across all channels so out-of-phase stereo is
+/// still detected. For impulsive material the aligned onset is accurate to the
+/// sample.
 pub fn snap_take(audio: &mut Audio, grid_secs: f32) {
     if !(grid_secs > 0.0) || !grid_secs.is_finite() {
         return;
@@ -325,8 +326,7 @@ pub fn snap_take(audio: &mut Audio, grid_secs: f32) {
     if grid == 0 {
         return;
     }
-    let mono = audio.mono();
-    let onset = match first_onset(&mono) {
+    let onset = match first_onset_multi(audio) {
         Some(o) => o,
         None => return,
     };
@@ -346,6 +346,10 @@ pub fn snap_take(audio: &mut Audio, grid_secs: f32) {
 }
 
 /// Index of the first sample that crosses the onset threshold.
+///
+/// Test helper for single-channel fixtures; the shipping path uses
+/// [`first_onset_multi`], which cannot be fooled by out-of-phase stereo.
+#[cfg(test)]
 fn first_onset(mono: &[f32]) -> Option<usize> {
     let peak = mono.iter().fold(0.0f32, |a, s| a.max(s.abs()));
     if !(peak > 0.0) {
@@ -353,6 +357,42 @@ fn first_onset(mono: &[f32]) -> Option<usize> {
     }
     let threshold = (peak * 0.02).max(1e-6);
     mono.iter().position(|s| s.abs() >= threshold)
+}
+
+/// Index of the first frame where **any** channel crosses the onset threshold.
+///
+/// Uses the per-frame peak across channels rather than the mono sum, so
+/// out-of-phase stereo (which cancels in a mono mixdown) is still detected.
+fn first_onset_multi(audio: &Audio) -> Option<usize> {
+    let n = audio.frame_count();
+    if n == 0 {
+        return None;
+    }
+    let peak = audio.frames.iter().flat_map(|b| b.iter()).fold(0.0f32, |a, s| {
+        if s.is_finite() {
+            a.max(s.abs())
+        } else {
+            a
+        }
+    });
+    if !(peak > 0.0) {
+        return None;
+    }
+    let threshold = (peak * 0.02).max(1e-6);
+    for i in 0..n {
+        let mut frame_peak = 0.0f32;
+        for buf in &audio.frames {
+            if let Some(s) = buf.get(i) {
+                if s.is_finite() {
+                    frame_peak = frame_peak.max(s.abs());
+                }
+            }
+        }
+        if frame_peak >= threshold {
+            return Some(i);
+        }
+    }
+    None
 }
 
 /// Song tempo with the model's degenerate values replaced by 120 BPM.
@@ -488,9 +528,6 @@ mod tests {
         // land on 0.0.
         let mut audio = click_track(120.0, 1.0);
         let lead = (SR as f32 * 0.137) as usize;
-        for v in audio.frames[0].iter_mut() {
-            let _ = v;
-        }
         let mut padded = vec![0.0f32; lead];
         padded.extend_from_slice(&audio.frames[0]);
         audio.frames[0] = padded;
@@ -538,12 +575,14 @@ mod tests {
         };
         audio.frames[0][600] = 0.9;
         audio.frames[1][600] = -0.9;
-        snap_take(&mut audio, 0.01);
+        let grid = 0.01f32; // 480 samples at 48 kHz
+        snap_take(&mut audio, grid);
         assert_eq!(audio.frames[0].len(), audio.frames[1].len());
         let l = first_onset(&audio.frames[0]).unwrap();
         let r = first_onset(&audio.frames[1]).unwrap();
         assert_eq!(l, r, "channels drifted apart");
-        assert_eq!(l, 0);
+        let grid_samples = (grid * SR as f32) as usize;
+        assert_eq!(l, grid_samples, "onset did not land on the grid line");
     }
 
     #[test]

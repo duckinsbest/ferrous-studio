@@ -5,8 +5,6 @@ edition = "2021"
 license = "MIT"
 description = "Process-isolated plugin execution for Ferrous Studio"
 
-[workspace]
-
 [dependencies]
 fs-plugin-api = { path = "../plugin-api" }
 anyhow = "1"
