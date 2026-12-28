@@ -7,9 +7,6 @@ description = "Pure-Rust HTDemucs (Demucs v4) source separation: safetensors loa
 keywords = ["demucs", "source-separation", "audio", "neural-network"]
 categories = ["multimedia::audio"]
 
-[workspace]
-
 [dependencies]
 fs-tensor = { path = "../tensor" }
-
 

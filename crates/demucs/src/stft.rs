@@ -138,7 +138,10 @@ fn fft_inplace(re: &mut [f32], im: &mut [f32], inverse: bool) {
 /// # Panics
 /// If `n_fft` is not a power of two, is zero, or `hop` is zero.
 pub fn stft(x: &[f32], n_fft: usize, hop: usize) -> (Vec<f32>, Vec<f32>) {
-    assert!(n_fft.is_power_of_two() && n_fft > 1, "n_fft must be a power of two");
+    assert!(
+        n_fft.is_power_of_two() && n_fft > 1,
+        "n_fft must be a power of two"
+    );
     assert!(hop > 0, "hop must be non-zero");
     let half = n_fft / 2;
     let nbins = half + 1;
@@ -181,7 +184,10 @@ pub fn stft(x: &[f32], n_fft: usize, hop: usize) -> (Vec<f32>, Vec<f32>) {
 /// # Panics
 /// If `n_fft` is not a power of two or `hop` is zero.
 pub fn istft(re: &[f32], im: &[f32], n_fft: usize, hop: usize, len: usize) -> Vec<f32> {
-    assert!(n_fft.is_power_of_two() && n_fft > 1, "n_fft must be a power of two");
+    assert!(
+        n_fft.is_power_of_two() && n_fft > 1,
+        "n_fft must be a power of two"
+    );
     assert!(hop > 0, "hop must be non-zero");
     let half = n_fft / 2;
     let nbins = half + 1;
@@ -273,9 +279,7 @@ mod tests {
     #[test]
     fn fft_matches_dft() {
         let n = 64;
-        let x: Vec<f32> = (0..n)
-            .map(|i| ((i * 7 % 13) as f32) * 0.1 - 0.5)
-            .collect();
+        let x: Vec<f32> = (0..n).map(|i| ((i * 7 % 13) as f32) * 0.1 - 0.5).collect();
         let mut re = x.clone();
         let mut im = vec![0.0f32; n];
         fft_inplace(&mut re, &mut im, false);
@@ -341,7 +345,13 @@ mod tests {
 
     #[test]
     fn istft_of_silence_is_zero() {
-        let y = istft(&vec![0.0f32; 2049 * 5], &vec![0.0f32; 2049 * 5], 4096, 1024, 4096);
+        let y = istft(
+            &vec![0.0f32; 2049 * 5],
+            &vec![0.0f32; 2049 * 5],
+            4096,
+            1024,
+            4096,
+        );
         assert!(y.iter().all(|v| v.abs() < 1e-9));
     }
 

@@ -160,7 +160,8 @@ impl Weights {
 
     /// Read and parse a `.safetensors` file from disk.
     pub fn load(path: &Path) -> Result<Weights, LoadError> {
-        let bytes = fs::read(path).map_err(|e| LoadError::Io(format!("{}: {e}", path.display())))?;
+        let bytes =
+            fs::read(path).map_err(|e| LoadError::Io(format!("{}: {e}", path.display())))?;
         Self::parse(&bytes)
     }
 
@@ -428,10 +429,7 @@ fn decode_entry(name: &str, value: &json::Json, data: &[u8]) -> Result<Tensor, L
         _ => unreachable!("dtype validated above"),
     }
 
-    Ok(Tensor {
-        data: out,
-        shape,
-    })
+    Ok(Tensor { data: out, shape })
 }
 
 /// Widen an IEEE-754 binary16 value to `f32`, exactly.
@@ -813,7 +811,10 @@ mod tests {
                 "c",
                 "BF16",
                 &[2],
-                [0x3f80u16, 0xc000u16].iter().flat_map(|h| h.to_le_bytes()).collect(),
+                [0x3f80u16, 0xc000u16]
+                    .iter()
+                    .flat_map(|h| h.to_le_bytes())
+                    .collect(),
             ),
         ]);
         let w = Weights::parse(&bytes).expect("valid file");
@@ -876,7 +877,8 @@ mod tests {
         ));
 
         // Shape disagrees with the byte span.
-        let mut h = String::from("{\"a\":{\"dtype\":\"F32\",\"shape\":[3],\"data_offsets\":[0,8]}}");
+        let mut h =
+            String::from("{\"a\":{\"dtype\":\"F32\",\"shape\":[3],\"data_offsets\":[0,8]}}");
         let mut b = Vec::new();
         b.extend_from_slice(&(h.len() as u64).to_le_bytes());
         b.extend_from_slice(h.as_bytes());
@@ -963,7 +965,12 @@ mod tests {
     #[test]
     fn fuzz_never_panics() {
         let base = build(&[
-            ("a", "F32", &[2, 3], f32_bytes(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0])),
+            (
+                "a",
+                "F32",
+                &[2, 3],
+                f32_bytes(&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+            ),
             ("b", "F16", &[2], f16_bytes(&[0.5, -0.25])),
         ]);
 
@@ -1123,10 +1130,13 @@ mod tests {
             },
         )]);
         assert_eq!(w.len(), 1);
-        w.insert("y", Tensor {
-            data: vec![2.0],
-            shape: vec![1],
-        });
+        w.insert(
+            "y",
+            Tensor {
+                data: vec![2.0],
+                shape: vec![1],
+            },
+        );
         assert_eq!(w.names(), vec!["x", "y"]);
         assert!(!w.is_empty());
         assert!(Weights::new().is_empty());

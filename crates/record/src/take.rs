@@ -368,13 +368,20 @@ fn first_onset_multi(audio: &Audio) -> Option<usize> {
     if n == 0 {
         return None;
     }
-    let peak = audio.frames.iter().flat_map(|b| b.iter()).fold(0.0f32, |a, s| {
-        if s.is_finite() {
-            a.max(s.abs())
-        } else {
-            a
-        }
-    });
+    let peak = audio
+        .frames
+        .iter()
+        .flat_map(|b| b.iter())
+        .fold(
+            0.0f32,
+            |a, s| {
+                if s.is_finite() {
+                    a.max(s.abs())
+                } else {
+                    a
+                }
+            },
+        );
     if !(peak > 0.0) {
         return None;
     }
@@ -448,30 +455,21 @@ mod tests {
     fn detects_120_bpm() {
         let audio = click_track(120.0, 6.0);
         let bpm = detect_tempo(&audio);
-        assert!(
-            (bpm - 120.0).abs() <= 2.0,
-            "expected 120 ±2 BPM, got {bpm}"
-        );
+        assert!((bpm - 120.0).abs() <= 2.0, "expected 120 ±2 BPM, got {bpm}");
     }
 
     #[test]
     fn detects_90_bpm() {
         let audio = click_track(90.0, 6.0);
         let bpm = detect_tempo(&audio);
-        assert!(
-            (bpm - 90.0).abs() <= 2.0,
-            "expected 90 ±2 BPM, got {bpm}"
-        );
+        assert!((bpm - 90.0).abs() <= 2.0, "expected 90 ±2 BPM, got {bpm}");
     }
 
     #[test]
     fn detects_140_bpm() {
         let audio = click_track(140.0, 6.0);
         let bpm = detect_tempo(&audio);
-        assert!(
-            (bpm - 140.0).abs() <= 2.0,
-            "expected 140 ±2 BPM, got {bpm}"
-        );
+        assert!((bpm - 140.0).abs() <= 2.0, "expected 140 ±2 BPM, got {bpm}");
     }
 
     #[test]

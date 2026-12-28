@@ -83,7 +83,12 @@ impl Stems {
 
     /// Borrow the stems mutably in [`STEM_NAMES`] order.
     pub fn as_mut_slices(&mut self) -> [&mut [f32]; 4] {
-        [&mut self.drums, &mut self.bass, &mut self.other, &mut self.vocals]
+        [
+            &mut self.drums,
+            &mut self.bass,
+            &mut self.other,
+            &mut self.vocals,
+        ]
     }
 
     /// Length of each interleaved buffer, in samples (two per frame).
@@ -208,7 +213,11 @@ pub fn resample(x: &[f32], from: u32, to: u32) -> Vec<f32> {
                 continue;
             }
             let arg = std::f64::consts::PI * t * cutoff;
-            let sinc = if t.abs() < 1e-12 { 1.0 } else { arg.sin() / arg };
+            let sinc = if t.abs() < 1e-12 {
+                1.0
+            } else {
+                arg.sin() / arg
+            };
             let taper = 0.5 * (1.0 + (std::f64::consts::PI * t / half as f64).cos());
             let w = sinc * cutoff * taper;
             acc += x[idx as usize] as f64 * w;
@@ -523,9 +532,14 @@ mod tests {
         let left = vec![level; len];
         let right = vec![-level; len];
 
-        let stems =
-            separate_with(&Identity, &left, &right, MODEL_SAMPLE_RATE, &DemucsOptions::default())
-                .unwrap();
+        let stems = separate_with(
+            &Identity,
+            &left,
+            &right,
+            MODEL_SAMPLE_RATE,
+            &DemucsOptions::default(),
+        )
+        .unwrap();
         assert_eq!(stems.frames(), len);
         assert_eq!(stems.len(), 2 * len);
 
@@ -568,9 +582,14 @@ mod tests {
         let len = 5 * MODEL_SAMPLE_RATE as usize;
         let left = vec![0.0f32; len];
         let right = vec![0.0f32; len];
-        let stems =
-            separate_with(&Identity, &left, &right, MODEL_SAMPLE_RATE, &DemucsOptions::default())
-                .unwrap();
+        let stems = separate_with(
+            &Identity,
+            &left,
+            &right,
+            MODEL_SAMPLE_RATE,
+            &DemucsOptions::default(),
+        )
+        .unwrap();
         for s in stems.as_slices() {
             assert_eq!(s.len(), 2 * len);
             assert!(s.iter().all(|v| *v == 0.0), "silence produced signal");
@@ -578,9 +597,14 @@ mod tests {
 
         // Also through a separator that returns zeros for a non-silent input.
         let loud = vec![0.5f32; len];
-        let stems =
-            separate_with(&Silence, &loud, &loud, MODEL_SAMPLE_RATE, &DemucsOptions::default())
-                .unwrap();
+        let stems = separate_with(
+            &Silence,
+            &loud,
+            &loud,
+            MODEL_SAMPLE_RATE,
+            &DemucsOptions::default(),
+        )
+        .unwrap();
         for s in stems.as_slices() {
             assert!(s.iter().all(|v| *v == 0.0));
         }
@@ -599,7 +623,8 @@ mod tests {
         ] {
             let c = Counter(std::cell::Cell::new(0));
             let l = vec![0.0f32; len];
-            let _ = separate_with(&c, &l, &l, MODEL_SAMPLE_RATE, &DemucsOptions::default()).unwrap();
+            let _ =
+                separate_with(&c, &l, &l, MODEL_SAMPLE_RATE, &DemucsOptions::default()).unwrap();
             assert_eq!(c.0.get(), expect, "len {len}");
         }
     }
@@ -608,9 +633,14 @@ mod tests {
     fn output_length_always_matches_input() {
         for len in [1usize, 17, 1000, 44_100, 100_000, 300_000] {
             let l: Vec<f32> = (0..len).map(|i| (i as f32 * 0.001).sin() * 0.3).collect();
-            let stems =
-                separate_with(&Identity, &l, &l, MODEL_SAMPLE_RATE, &DemucsOptions::default())
-                    .unwrap();
+            let stems = separate_with(
+                &Identity,
+                &l,
+                &l,
+                MODEL_SAMPLE_RATE,
+                &DemucsOptions::default(),
+            )
+            .unwrap();
             for s in stems.as_slices() {
                 assert_eq!(s.len(), 2 * len);
                 assert!(s.iter().all(|v| v.is_finite()));
@@ -641,7 +671,11 @@ mod tests {
         let down = resample(&up, sr_to, sr_from);
         assert_eq!(down.len(), n);
         let r2 = rms(&down);
-        assert!((r2 / r0 - 1.0).abs() < 0.02, "round-trip rms ratio {}", r2 / r0);
+        assert!(
+            (r2 / r0 - 1.0).abs() < 0.02,
+            "round-trip rms ratio {}",
+            r2 / r0
+        );
 
         // Interior correlation should be high.
         let skip = 2000;

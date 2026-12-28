@@ -1,41 +1,38 @@
 //! Visual identity: palette, typography and the egui style install pass.
 //!
-//! Nothing here draws widgets; it only decides how everything looks.
-//!
-//! Violet-black: a near-black canvas, panels tinted toward violet so surfaces
-//! separate without borders, and red reserved for anything that destroys work
-//! (mute, record, clipping). Nothing glows for decoration.
+//! Modelled on the classic tracker layout: neutral greys, an amber accent for
+//! anything active, and round LED-style toggles in the step sequencer.
 
 use egui::{Color32, FontId, Rounding, Stroke, TextStyle, Vec2};
 
 /* ───────────────────────────── palette ───────────────────────────── */
 
 /// Deepest background, used behind the editors.
-pub const INK: Color32 = Color32::from_rgb(0x08, 0x07, 0x0b);
+pub const INK: Color32 = Color32::from_rgb(0x1a, 0x1a, 0x1a);
 /// Panel background.
-pub const PANEL: Color32 = Color32::from_rgb(0x12, 0x10, 0x1a);
+pub const PANEL: Color32 = Color32::from_rgb(0x2b, 0x2b, 0x2b);
 /// Raised surface inside a panel (strip backgrounds, widget fills).
-pub const PANEL_HI: Color32 = Color32::from_rgb(0x1b, 0x18, 0x26);
+pub const PANEL_HI: Color32 = Color32::from_rgb(0x36, 0x36, 0x36);
 /// Highest surface (hovered rows, popups).
-pub const PANEL_TOP: Color32 = Color32::from_rgb(0x26, 0x21, 0x34);
+pub const PANEL_TOP: Color32 = Color32::from_rgb(0x44, 0x44, 0x44);
 /// Primary text.
-pub const BONE: Color32 = Color32::from_rgb(0xe8, 0xe4, 0xf0);
+pub const BONE: Color32 = Color32::from_rgb(0xdc, 0xdc, 0xdc);
 /// Secondary / disabled text.
-pub const MUTED: Color32 = Color32::from_rgb(0x8b, 0x84, 0xa3);
+pub const MUTED: Color32 = Color32::from_rgb(0x92, 0x92, 0x92);
 /// Hairline separators and grid lines.
-pub const GRID: Color32 = Color32::from_rgb(0x2a, 0x25, 0x36);
+pub const GRID: Color32 = Color32::from_rgb(0x3a, 0x3a, 0x3a);
 /// Stronger grid line, every bar.
-pub const GRID_BAR: Color32 = Color32::from_rgb(0x3f, 0x37, 0x54);
-/// Primary accent, selection and playhead.
-pub const BLUE: Color32 = Color32::from_rgb(0xa0, 0x6b, 0xff);
-/// Secondary accent, warnings, solo.
-pub const AMBER: Color32 = Color32::from_rgb(0xe0, 0x5a, 0x8a);
+pub const GRID_BAR: Color32 = Color32::from_rgb(0x52, 0x52, 0x52);
+/// Primary accent: amber, used for anything active.
+pub const BLUE: Color32 = Color32::from_rgb(0xf5, 0xa6, 0x23);
+/// Secondary accent: the FL selection blue.
+pub const AMBER: Color32 = Color32::from_rgb(0x4a, 0x9e, 0xff);
 /// Alarm, record, mute, clipping.
-pub const RED: Color32 = Color32::from_rgb(0xff, 0x4d, 0x5e);
+pub const RED: Color32 = Color32::from_rgb(0xe0, 0x45, 0x45);
 /// Tertiary accent, automation and sends.
-pub const VIOLET: Color32 = Color32::from_rgb(0x6f, 0x8b, 0xff);
+pub const VIOLET: Color32 = Color32::from_rgb(0x9b, 0x7c, 0xd8);
 /// Rising meter colour.
-pub const MINT: Color32 = Color32::from_rgb(0x4d, 0xd8, 0xe0);
+pub const MINT: Color32 = Color32::from_rgb(0x5f, 0xc9, 0x6a);
 
 /* ───────────────────────────── helpers ───────────────────────────── */
 
@@ -62,7 +59,7 @@ pub fn is_black_key(pitch: u8) -> bool {
 pub fn panel_frame() -> egui::Frame {
     egui::Frame::none()
         .fill(PANEL)
-        .inner_margin(egui::Margin::symmetric(8.0, 6.0))
+        .inner_margin(egui::Margin::symmetric(7.0, 5.0))
         .stroke(Stroke::new(1.0_f32, GRID))
 }
 
@@ -78,7 +75,7 @@ pub fn sub_frame() -> egui::Frame {
     egui::Frame::none()
         .fill(PANEL_HI)
         .inner_margin(egui::Margin::symmetric(5.0, 4.0))
-        .rounding(Rounding::same(3.0))
+        .rounding(Rounding::same(2.0))
         .stroke(Stroke::new(1.0_f32, GRID))
 }
 
@@ -116,17 +113,15 @@ pub fn caption(ui: &mut egui::Ui, text: &str) {
 
 /// Full-width section header, for use in a vertical stack.
 ///
-/// A violet-tinted chip with a 2px accent bar on the left, so groups read as
-/// groups without drawing a border around anything.
+/// A dark bar with an amber left edge — the FL panel-header shape.
 pub fn section(ui: &mut egui::Ui, text: &str) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 18.0), egui::Sense::hover());
 
-    ui.painter()
-        .rect_filled(rect, 3.0, PANEL_TOP.gamma_multiply(0.7));
+    ui.painter().rect_filled(rect, 0.0, PANEL_HI);
     ui.painter().rect_filled(
         egui::Rect::from_min_size(rect.left_top(), Vec2::new(2.0, rect.height())),
-        1.0,
+        0.0,
         BLUE,
     );
     ui.painter().text(
@@ -134,9 +129,36 @@ pub fn section(ui: &mut egui::Ui, text: &str) {
         egui::Align2::LEFT_CENTER,
         text.to_uppercase(),
         mono(9.5),
-        BONE.gamma_multiply(0.9),
+        BONE,
     );
     ui.add_space(3.0);
+}
+
+/// Draws a round LED toggle, the step-sequencer primitive.
+///
+/// Returns the response so the caller can read `clicked()`.
+pub fn led(ui: &mut egui::Ui, on: bool, color: Color32, diameter: f32) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(diameter), egui::Sense::click());
+    let c = rect.center();
+    let r = diameter * 0.42;
+
+    // socket
+    ui.painter()
+        .circle_filled(c, r, if resp.hovered() { PANEL_TOP } else { INK });
+    ui.painter()
+        .circle_stroke(c, r, Stroke::new(1.0_f32, GRID_BAR));
+
+    if on {
+        ui.painter().circle_filled(c, r * 0.72, color);
+        // a soft rim so the LED reads as lit rather than painted
+        ui.painter()
+            .circle_stroke(c, r * 0.72, Stroke::new(1.0_f32, color.gamma_multiply(0.5)));
+    } else if resp.hovered() {
+        ui.painter()
+            .circle_filled(c, r * 0.55, color.gamma_multiply(0.25));
+    }
+
+    resp
 }
 
 /* ───────────────────────────── install ───────────────────────────── */
@@ -154,18 +176,17 @@ pub fn install(ctx: &egui::Context) {
     visuals.extreme_bg_color = INK;
     visuals.faint_bg_color = PANEL_HI;
     visuals.code_bg_color = INK;
-    visuals.window_rounding = Rounding::same(4.0);
-    visuals.menu_rounding = Rounding::same(4.0);
+    visuals.window_rounding = Rounding::same(3.0);
+    visuals.menu_rounding = Rounding::same(3.0);
     visuals.window_stroke = Stroke::new(1.0_f32, GRID_BAR);
-    visuals.selection.bg_fill = BLUE.gamma_multiply(0.45);
+    visuals.selection.bg_fill = BLUE.gamma_multiply(0.40);
     visuals.selection.stroke = Stroke::new(1.0_f32, BLUE);
-    visuals.hyperlink_color = BLUE;
-    visuals.warn_fg_color = AMBER;
+    visuals.hyperlink_color = AMBER;
+    visuals.warn_fg_color = BLUE;
     visuals.error_fg_color = RED;
     visuals.striped = true;
 
     let w = &mut visuals.widgets;
-    // Flat, square-ish, no card soup.
     for widget in [
         &mut w.noninteractive,
         &mut w.inactive,
@@ -173,7 +194,7 @@ pub fn install(ctx: &egui::Context) {
         &mut w.active,
         &mut w.open,
     ] {
-        widget.rounding = Rounding::same(3.0);
+        widget.rounding = Rounding::same(2.0);
         widget.expansion = 0.0;
     }
     w.noninteractive.bg_fill = PANEL;
@@ -183,16 +204,16 @@ pub fn install(ctx: &egui::Context) {
 
     w.inactive.bg_fill = PANEL_HI;
     w.inactive.weak_bg_fill = PANEL_HI;
-    w.inactive.bg_stroke = Stroke::new(1.0_f32, GRID);
+    w.inactive.bg_stroke = Stroke::new(1.0_f32, GRID_BAR);
     w.inactive.fg_stroke = Stroke::new(1.0_f32, BONE);
 
     w.hovered.bg_fill = PANEL_TOP;
     w.hovered.weak_bg_fill = PANEL_TOP;
-    w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE.gamma_multiply(0.85));
+    w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE.gamma_multiply(0.75));
     w.hovered.fg_stroke = Stroke::new(1.0_f32, BONE);
 
-    w.active.bg_fill = BLUE.gamma_multiply(0.5);
-    w.active.weak_bg_fill = BLUE.gamma_multiply(0.5);
+    w.active.bg_fill = BLUE.gamma_multiply(0.45);
+    w.active.weak_bg_fill = BLUE.gamma_multiply(0.45);
     w.active.bg_stroke = Stroke::new(1.0_f32, BLUE);
     w.active.fg_stroke = Stroke::new(1.0_f32, BONE);
 
@@ -212,7 +233,7 @@ pub fn install(ctx: &egui::Context) {
     ]
     .into();
 
-    style.spacing.item_spacing = Vec2::new(5.0, 4.0);
+    style.spacing.item_spacing = Vec2::new(4.0, 3.0);
     style.spacing.button_padding = Vec2::new(6.0, 3.0);
     style.spacing.interact_size = Vec2::new(20.0, 17.0);
     style.spacing.slider_width = 110.0;

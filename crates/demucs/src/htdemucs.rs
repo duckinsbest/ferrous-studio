@@ -81,8 +81,8 @@
 use fs_tensor::Tensor;
 
 use crate::kernels::{
-    add_into, conv1d, conv_transpose1d, conv2d, conv_transpose2d, gelu, group_norm, layer_norm,
-    linear, multi_head_attention, scale_channels, A, Rng,
+    add_into, conv1d, conv2d, conv_transpose1d, conv_transpose2d, gelu, group_norm, layer_norm,
+    linear, multi_head_attention, scale_channels, Rng, A,
 };
 use crate::safetensors::Weights;
 use crate::stft::{istft, stft, stft_frames};
@@ -180,7 +180,9 @@ impl HtDemucsConfig {
 
     fn check(&self) -> Result<(), ModelError> {
         if self.audio_channels == 0 || self.sources == 0 {
-            return Err(ModelError::BadConfig("audio_channels and sources must be > 0"));
+            return Err(ModelError::BadConfig(
+                "audio_channels and sources must be > 0",
+            ));
         }
         if !self.n_fft.is_power_of_two() || self.n_fft < 8 {
             return Err(ModelError::BadConfig("n_fft must be a power of two >= 8"));
@@ -250,7 +252,10 @@ impl std::fmt::Display for ModelError {
                 name,
                 expected,
                 got,
-            } => write!(f, "weight {name:?} has shape {got:?}, expected {expected:?}"),
+            } => write!(
+                f,
+                "weight {name:?} has shape {got:?}, expected {expected:?}"
+            ),
             ModelError::BadConfig(m) => write!(f, "bad config: {m}"),
             ModelError::BadInput(m) => write!(f, "bad input: {m}"),
             ModelError::Pipeline(m) => write!(f, "pipeline: {m}"),
@@ -454,7 +459,10 @@ pub fn expected_weight_names(cfg: &HtDemucsConfig) -> Vec<(String, Vec<usize>)> 
     // ---- branch projections ----------------------------------------------
     push("t_proj.weight".into(), vec![d, tc[cfg.depth - 1], 1]);
     push("t_proj.bias".into(), vec![d]);
-    push("s_proj.weight".into(), vec![d, sc[cfg.spec_depth - 1], 1, 1]);
+    push(
+        "s_proj.weight".into(),
+        vec![d, sc[cfg.spec_depth - 1], 1, 1],
+    );
     push("s_proj.bias".into(), vec![d]);
 
     // ---- cross-domain transformer ----------------------------------------
@@ -795,9 +803,17 @@ impl HtDemucs {
             let g = wt(w, &format!("{p}.t_norm3.weight"))?;
             let b = wt(w, &format!("{p}.t_norm3.bias"))?;
             let xn = layer_norm(&tt, &g, &b, 1e-5);
-            let f = linear(&xn, &wt(w, &format!("{p}.t_linear1.weight"))?, &wt(w, &format!("{p}.t_linear1.bias"))?);
+            let f = linear(
+                &xn,
+                &wt(w, &format!("{p}.t_linear1.weight"))?,
+                &wt(w, &format!("{p}.t_linear1.bias"))?,
+            );
             let f = gelu(&f);
-            let f = linear(&f, &wt(w, &format!("{p}.t_linear2.weight"))?, &wt(w, &format!("{p}.t_linear2.bias"))?);
+            let f = linear(
+                &f,
+                &wt(w, &format!("{p}.t_linear2.weight"))?,
+                &wt(w, &format!("{p}.t_linear2.bias"))?,
+            );
             add_into(&mut tt.d, &f.d);
 
             // spectral self-attention
@@ -834,9 +850,17 @@ impl HtDemucs {
             let g = wt(w, &format!("{p}.s_norm3.weight"))?;
             let b = wt(w, &format!("{p}.s_norm3.bias"))?;
             let xn = layer_norm(&ss, &g, &b, 1e-5);
-            let f = linear(&xn, &wt(w, &format!("{p}.s_linear1.weight"))?, &wt(w, &format!("{p}.s_linear1.bias"))?);
+            let f = linear(
+                &xn,
+                &wt(w, &format!("{p}.s_linear1.weight"))?,
+                &wt(w, &format!("{p}.s_linear1.bias"))?,
+            );
             let f = gelu(&f);
-            let f = linear(&f, &wt(w, &format!("{p}.s_linear2.weight"))?, &wt(w, &format!("{p}.s_linear2.bias"))?);
+            let f = linear(
+                &f,
+                &wt(w, &format!("{p}.s_linear2.weight"))?,
+                &wt(w, &format!("{p}.s_linear2.bias"))?,
+            );
             add_into(&mut ss.d, &f.d);
         }
 
@@ -898,7 +922,13 @@ impl HtDemucs {
             x = self.residual_1d(&x, &format!("{p}.1"), w)?;
         }
         debug_assert_eq!(x.s, vec![tc[0], t_pad]);
-        let mut out = conv1d(&x, &wt(w, "final.weight")?, Some(&wt(w, "final.bias")?), 1, 0);
+        let mut out = conv1d(
+            &x,
+            &wt(w, "final.weight")?,
+            Some(&wt(w, "final.bias")?),
+            1,
+            0,
+        );
 
         // ---------------- fuse branches ----------------
         add_into(&mut out.d, &spec_out.d);
@@ -978,8 +1008,14 @@ mod tests {
         assert_eq!(find("decoder.0.0.weight"), Some(vec![768, 384, 8]));
         assert_eq!(find("decoder.4.0.weight"), Some(vec![48, 48, 8]));
         assert_eq!(find("spectral_encoder.0.0.weight"), Some(vec![48, 4, 4, 4]));
-        assert_eq!(find("channel_attn.0.t_self_attn.in_proj_weight"), Some(vec![1536, 512]));
-        assert_eq!(find("channel_attn.4.s_cross_attn.out_proj.weight"), Some(vec![512, 512]));
+        assert_eq!(
+            find("channel_attn.0.t_self_attn.in_proj_weight"),
+            Some(vec![1536, 512])
+        );
+        assert_eq!(
+            find("channel_attn.4.s_cross_attn.out_proj.weight"),
+            Some(vec![512, 512])
+        );
         assert_eq!(find("final.weight"), Some(vec![8, 48, 1]));
         assert_eq!(find("spec_out.weight"), Some(vec![8, 2, 1]));
     }
@@ -988,7 +1024,8 @@ mod tests {
     fn synthetic_weights_validate() {
         let m = model();
         let w = synthetic_weights(&HtDemucsConfig::default());
-        m.validate_shapes(&w).expect("synthetic weights must match the graph");
+        m.validate_shapes(&w)
+            .expect("synthetic weights must match the graph");
         // Every tensor is finite.
         for name in w.names() {
             assert!(

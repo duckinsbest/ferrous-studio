@@ -101,7 +101,11 @@ pub(crate) fn conv1d_scalar(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: 
     debug_assert_eq!(w.s[1], cin, "conv1d: input channels");
 
     let padded = lin + 2 * pad;
-    let lout = if padded >= k { (padded - k) / stride + 1 } else { 0 };
+    let lout = if padded >= k {
+        (padded - k) / stride + 1
+    } else {
+        0
+    };
     let mut out = A::zeros(&[cout, lout]);
     if lout == 0 {
         return out;
@@ -217,8 +221,16 @@ pub(crate) fn conv2d_scalar(
 
     let ph = h + 2 * pad.0;
     let pw = wid + 2 * pad.1;
-    let ho = if ph >= kh { (ph - kh) / stride.0 + 1 } else { 0 };
-    let wo = if pw >= kw { (pw - kw) / stride.1 + 1 } else { 0 };
+    let ho = if ph >= kh {
+        (ph - kh) / stride.0 + 1
+    } else {
+        0
+    };
+    let wo = if pw >= kw {
+        (pw - kw) / stride.1 + 1
+    } else {
+        0
+    };
     let mut out = A::zeros(&[cout, ho, wo]);
     if ho == 0 || wo == 0 {
         return out;
@@ -320,8 +332,7 @@ pub(crate) fn conv_transpose2d_scalar(
                             if dw >= wo {
                                 continue;
                             }
-                            out.d[obase + dh * wo + dw] +=
-                                xv * w.d[wbase + (co * kh + i) * kw + j];
+                            out.d[obase + dh * wo + dw] += xv * w.d[wbase + (co * kh + i) * kw + j];
                         }
                     }
                 }
@@ -339,7 +350,6 @@ pub(crate) fn conv_transpose2d_scalar(
     }
     out
 }
-
 
 /// Wrap `[C, ...]` as a batch-of-one tensor of the given rank.
 fn batched(x: &A) -> Tensor {
@@ -372,7 +382,13 @@ pub(crate) fn conv1d(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) 
         return A::zeros(&[w.s[0], 0]);
     }
     let bt = bias.map(A::to_tensor);
-    unbatched(fs_tensor::conv1d(&batched(x), &w.to_tensor(), bt.as_ref(), stride, pad))
+    unbatched(fs_tensor::conv1d(
+        &batched(x),
+        &w.to_tensor(),
+        bt.as_ref(),
+        stride,
+        pad,
+    ))
 }
 
 /// Transposed 1-D convolution over the last axis of a `[C_in, L]` array.
@@ -485,7 +501,11 @@ pub(crate) fn conv_transpose2d(
 /// which is what `nn.GroupNorm` does for a `[N, C, *]` input at `N = 1`.
 pub(crate) fn group_norm(x: &A, gamma: &A, beta: &A, groups: usize, eps: f32) -> A {
     let c = x.s[0];
-    debug_assert_eq!(c % groups, 0, "group_norm: channels not divisible by groups");
+    debug_assert_eq!(
+        c % groups,
+        0,
+        "group_norm: channels not divisible by groups"
+    );
     let spatial: usize = x.s[1..].iter().copied().product();
     let cg = c / groups;
     let mut out = A::zeros(&x.s);
@@ -514,8 +534,7 @@ pub(crate) fn group_norm(x: &A, gamma: &A, beta: &A, groups: usize, eps: f32) ->
             let scale = gamma.d[ci] as f64 * inv;
             let shift = beta.d[ci] as f64 - mean * scale;
             for i in 0..spatial {
-                out.d[ci * spatial + i] =
-                    (x.d[ci * spatial + i] as f64 * scale + shift) as f32;
+                out.d[ci * spatial + i] = (x.d[ci * spatial + i] as f64 * scale + shift) as f32;
             }
         }
     }
@@ -546,8 +565,7 @@ pub(crate) fn layer_norm(x: &A, gamma: &A, beta: &A, eps: f32) -> A {
         var /= d as f64;
         let inv = 1.0 / (var + eps as f64).sqrt();
         for i in 0..d {
-            out.d[off + i] =
-                (((x.d[off + i] as f64 - mean) * inv) as f32) * gamma.d[i] + beta.d[i];
+            out.d[off + i] = (((x.d[off + i] as f64 - mean) * inv) as f32) * gamma.d[i] + beta.d[i];
         }
     }
     out
@@ -876,7 +894,15 @@ mod tests {
         let w = t(vec![1.0, 1.0, 1.0, 1.0], vec![1, 1, 2, 2]);
         let y = conv2d(&x, &w, None, (1, 1), (0, 0));
         assert_eq!(y.s, vec![1, 2, 2]);
-        assert_eq!(y.d, vec![1.0 + 2.0 + 4.0 + 5.0, 2.0 + 3.0 + 5.0 + 6.0, 4.0 + 5.0 + 7.0 + 8.0, 5.0 + 6.0 + 8.0 + 9.0]);
+        assert_eq!(
+            y.d,
+            vec![
+                1.0 + 2.0 + 4.0 + 5.0,
+                2.0 + 3.0 + 5.0 + 6.0,
+                4.0 + 5.0 + 7.0 + 8.0,
+                5.0 + 6.0 + 8.0 + 9.0
+            ]
+        );
     }
 
     #[test]
@@ -910,7 +936,10 @@ mod tests {
         let b = t(vec![0.0, 0.0], vec![2]);
         let y = group_norm(&x, &g, &b, 2, 1e-5);
         // Each channel is its own group here: mean 1.5 and 5.5, var 1.25.
-        let expect0 = [(0.0f32 - 1.5) / 1.25f32.sqrt(), (1.0 - 1.5) / 1.25f32.sqrt()];
+        let expect0 = [
+            (0.0f32 - 1.5) / 1.25f32.sqrt(),
+            (1.0 - 1.5) / 1.25f32.sqrt(),
+        ];
         for (i, e) in expect0.iter().enumerate() {
             assert!((y.d[i] - e).abs() < 1e-5, "i={i}");
         }
@@ -927,7 +956,11 @@ mod tests {
         let y = layer_norm(&x, &g, &b, 1e-5);
         let mean: f32 = y.d[..3].iter().sum::<f32>() / 3.0;
         assert!(mean.abs() < 1e-5);
-        let var: f32 = y.d[..3].iter().map(|v| (v - mean) * (v - mean)).sum::<f32>() / 3.0;
+        let var: f32 = y.d[..3]
+            .iter()
+            .map(|v| (v - mean) * (v - mean))
+            .sum::<f32>()
+            / 3.0;
         assert!((var - 1.0).abs() < 1e-3);
     }
 
@@ -982,7 +1015,10 @@ mod tests {
         let n = 3;
         let mut rng = Rng::new(3);
         let q = t((0..n * d).map(|_| rng.uniform(1.0)).collect(), vec![n, d]);
-        let ipw = t((0..3 * d * d).map(|_| rng.uniform(0.5)).collect(), vec![3 * d, d]);
+        let ipw = t(
+            (0..3 * d * d).map(|_| rng.uniform(0.5)).collect(),
+            vec![3 * d, d],
+        );
         let ipb = t(vec![0.0; 3 * d], vec![3 * d]);
         let opw = t((0..d * d).map(|_| rng.uniform(0.5)).collect(), vec![d, d]);
         let opb = t(vec![0.0; d], vec![d]);
@@ -1063,10 +1099,7 @@ mod tests {
         );
 
         // conv_transpose1d: [5, 10] x [5, 3, 8], stride 4, pad 2
-        let y = A::new(
-            (0..5 * 10).map(|_| rng.uniform(1.0)).collect(),
-            vec![5, 10],
-        );
+        let y = A::new((0..5 * 10).map(|_| rng.uniform(1.0)).collect(), vec![5, 10]);
         let wt = A::new(
             (0..5 * 3 * 8).map(|_| rng.uniform(0.3)).collect(),
             vec![5, 3, 8],

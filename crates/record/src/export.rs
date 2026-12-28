@@ -91,11 +91,7 @@ impl ExportOptions {
 ///
 /// Fails when the output directory cannot be created, when a file cannot be
 /// written, or when the engine reports a render error.
-pub fn export(
-    engine: &mut Engine,
-    out_dir: &Path,
-    opts: &ExportOptions,
-) -> Result<Vec<PathBuf>> {
+pub fn export(engine: &mut Engine, out_dir: &Path, opts: &ExportOptions) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(out_dir)
         .with_context(|| format!("create export directory {out_dir:?}"))?;
 
@@ -624,7 +620,10 @@ mod tests {
             .iter()
             .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
             .collect();
-        assert_eq!(names, vec!["drums.wav", "bass.wav", "other.wav", "vocals.wav"]);
+        assert_eq!(
+            names,
+            vec!["drums.wav", "bass.wav", "other.wav", "vocals.wav"]
+        );
         for path in &files {
             let bytes = std::fs::read(path).expect("read back");
             let audio = read_wav(&bytes).expect("parse");

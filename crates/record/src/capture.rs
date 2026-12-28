@@ -175,8 +175,7 @@ impl CaptureRing {
             }
         }
         if n < frames_in {
-            self.dropped
-                .fetch_add(frames_in - n, Ordering::Relaxed);
+            self.dropped.fetch_add(frames_in - n, Ordering::Relaxed);
         }
         self.written.store(start + n, Ordering::Release);
     }

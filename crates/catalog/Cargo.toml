@@ -34,3 +34,4 @@ fs-editor = { path = "../editor" }
 fs-visual = { path = "../visual" }
 fs-visual-extra = { path = "../visual-extra" }
 fs-stems = { path = "../stems" }
+fs-record = { path = "../record" }

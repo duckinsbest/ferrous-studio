@@ -86,6 +86,7 @@ pub fn register_all(registry: &mut Registry) -> usize {
     add!(fs_visual);
     add!(fs_visual_extra);
     add!(fs_stems);
+    add!(fs_record);
 
     // a crate may report more registrations than the registry accepted when two
     // crates claim the same id; surface that instead of hiding it

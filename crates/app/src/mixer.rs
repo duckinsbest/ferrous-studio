@@ -59,7 +59,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     // The scroll viewport only needs to be as tall as a strip, so its
     // horizontal scrollbar sits right under the faders.
     // strips stretch to the panel height instead of leaving dead space
-    let fader_h = (ui.available_height() - 250.0).clamp(148.0, 560.0);
+    let fader_h = (ui.available_height() - 250.0).clamp(148.0, 900.0);
     let height = (fader_h + 214.0).min(ui.available_height() - 2.0);
     ui.horizontal_top(|ui| {
         let master_w = (STRIP_W + 6.0) * 3.0 + 10.0;

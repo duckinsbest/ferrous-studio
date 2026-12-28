@@ -9,7 +9,7 @@ use crate::theme;
 /// Label column width, in points.
 const LABEL_W: f32 = 104.0;
 /// Height of one channel row, in points.
-const ROW_H: f32 = 24.0;
+const ROW_H: f32 = 32.0;
 
 /// Step sequencer interaction state.
 #[derive(Default)]
@@ -190,38 +190,34 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             let velocity = data[s];
             let on = velocity > 0;
             let beat_start = s % 4 == 0;
-            let base = if on {
-                color.gamma_multiply(0.35 + 0.65 * (velocity as f32 / 127.0))
-            } else if beat_start {
-                theme::PANEL_TOP
-            } else {
-                theme::PANEL_HI
-            };
-            painter.rect_filled(cell, 1.0, base);
-            painter.rect_stroke(
-                cell,
-                1.0,
+            // Round LED: socket, rim, then a lit disc whose brightness is
+            // the velocity. This is the step-sequencer primitive.
+            let radius = (cell.height() * 0.40).max(5.0);
+            let centre = cell.center();
+            painter.circle_filled(
+                centre,
+                radius,
+                if beat_start {
+                    theme::PANEL_TOP
+                } else {
+                    theme::INK
+                },
+            );
+            painter.circle_stroke(
+                centre,
+                radius,
                 Stroke::new(
                     1.0_f32,
-                    if on {
-                        color.gamma_multiply(0.9)
-                    } else if beat_start {
+                    if beat_start {
                         theme::GRID_BAR
                     } else {
                         theme::GRID
                     },
                 ),
             );
-            if on && cell.height() > 8.0 {
-                let h = (cell.height() - 2.0) * (velocity as f32 / 127.0);
-                painter.rect_filled(
-                    Rect::from_min_max(
-                        egui::pos2(cell.left() + 1.0, cell.bottom() - 1.0 - h),
-                        egui::pos2(cell.right() - 1.0, cell.bottom() - 1.0),
-                    ),
-                    0.0,
-                    theme::BONE.gamma_multiply(0.35),
-                );
+            if on {
+                let lit = 0.30 + 0.70 * (velocity as f32 / 127.0);
+                painter.circle_filled(centre, radius * 0.78, color.gamma_multiply(lit));
             }
         }
 

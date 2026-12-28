@@ -461,7 +461,8 @@ impl TakeRecorderProcessor {
         if self.preroll_frames == 0 || self.preroll_len == 0 {
             return;
         }
-        let start = (self.preroll_pos + self.preroll_frames - self.preroll_len) % self.preroll_frames;
+        let start =
+            (self.preroll_pos + self.preroll_frames - self.preroll_len) % self.preroll_frames;
         for k in 0..self.preroll_len {
             let idx = (start + k) % self.preroll_frames;
             let base = idx * 2;
