@@ -126,8 +126,12 @@ mod integration_tests {
         let input = 3;
         let steps = 5;
 
-        let w_ih_data: Vec<f32> = (0..4 * hidden * input).map(|_| rng(&mut seed) * 0.3).collect();
-        let w_hh_data: Vec<f32> = (0..4 * hidden * hidden).map(|_| rng(&mut seed) * 0.3).collect();
+        let w_ih_data: Vec<f32> = (0..4 * hidden * input)
+            .map(|_| rng(&mut seed) * 0.3)
+            .collect();
+        let w_hh_data: Vec<f32> = (0..4 * hidden * hidden)
+            .map(|_| rng(&mut seed) * 0.3)
+            .collect();
         let b_data: Vec<f32> = (0..4 * hidden).map(|_| rng(&mut seed) * 0.1).collect();
         let w_ih = Tensor::from_slice(&w_ih_data, &[4 * hidden, input]);
         let w_hh = Tensor::from_slice(&w_hh_data, &[4 * hidden, hidden]);

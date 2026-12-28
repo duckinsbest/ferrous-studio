@@ -159,10 +159,7 @@ mod tests {
         ];
         for (x, want) in cases {
             let got = gelu(&Tensor::scalar(x)).index(&[]);
-            assert!(
-                close(got, want, 1e-5),
-                "gelu({x}) = {got}, expected {want}"
-            );
+            assert!(close(got, want, 1e-5), "gelu({x}) = {got}, expected {want}");
         }
 
         // The tensor path must agree with the scalar path elementwise.
@@ -237,7 +234,10 @@ mod tests {
         }
 
         // 3-d, middle axis: [2, 4, 3] over dim 1
-        let y = Tensor::from_slice(&(0..24).map(|v| v as f32 * 0.1).collect::<Vec<_>>(), &[2, 4, 3]);
+        let y = Tensor::from_slice(
+            &(0..24).map(|v| v as f32 * 0.1).collect::<Vec<_>>(),
+            &[2, 4, 3],
+        );
         let sy = softmax(&y, 1);
         assert_eq!(sy.shape, vec![2, 4, 3]);
         for a in 0..2 {

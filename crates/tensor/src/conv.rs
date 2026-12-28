@@ -27,8 +27,7 @@ pub fn conv2d(
     pad: (usize, usize),
     dilation: (usize, usize),
 ) -> Tensor {
-    try_conv2d(x, w, bias, stride, pad, dilation)
-        .unwrap_or_else(|e| panic!("conv2d: {e}"))
+    try_conv2d(x, w, bias, stride, pad, dilation).unwrap_or_else(|e| panic!("conv2d: {e}"))
 }
 
 /// Fallible [`conv2d`].
@@ -94,7 +93,9 @@ pub fn try_conv2d(
     if is_pointwise {
         conv2d_pointwise(x, w, &mut out, n, c, o, h * wd);
     } else {
-        conv2d_im2col(x, w, &mut out, n, c, h, wd, o, kh, kw, oh, ow, stride, pad, dilation);
+        conv2d_im2col(
+            x, w, &mut out, n, c, h, wd, o, kh, kw, oh, ow, stride, pad, dilation,
+        );
     }
 
     apply_bias(&mut out, bias, o, oh * ow);
@@ -115,8 +116,14 @@ fn out_hw(
     pad: (usize, usize),
     dilation: (usize, usize),
 ) -> Option<(usize, usize)> {
-    let eff_h = dilation.0.checked_mul(kh.saturating_sub(1))?.checked_add(1)?;
-    let eff_w = dilation.1.checked_mul(kw.saturating_sub(1))?.checked_add(1)?;
+    let eff_h = dilation
+        .0
+        .checked_mul(kh.saturating_sub(1))?
+        .checked_add(1)?;
+    let eff_w = dilation
+        .1
+        .checked_mul(kw.saturating_sub(1))?
+        .checked_add(1)?;
     let hnum = h.checked_add(2 * pad.0)?;
     let wnum = w.checked_add(2 * pad.1)?;
     if hnum < eff_h || wnum < eff_w {
@@ -424,13 +431,7 @@ pub fn try_conv_transpose2d(
 ///
 /// # Panics
 /// If shapes are inconsistent. See [`try_conv1d`].
-pub fn conv1d(
-    x: &Tensor,
-    w: &Tensor,
-    bias: Option<&Tensor>,
-    stride: usize,
-    pad: usize,
-) -> Tensor {
+pub fn conv1d(x: &Tensor, w: &Tensor, bias: Option<&Tensor>, stride: usize, pad: usize) -> Tensor {
     try_conv1d(x, w, bias, stride, pad).unwrap_or_else(|e| panic!("conv1d: {e}"))
 }
 

@@ -26,7 +26,10 @@ pub fn try_group_norm(x: &Tensor, groups: usize, eps: f32) -> Result<Tensor, Ten
         });
     }
     if groups == 0 {
-        return Err(TensorError::geometry("group_norm", "groups must be non-zero"));
+        return Err(TensorError::geometry(
+            "group_norm",
+            "groups must be non-zero",
+        ));
     }
     let n = x.dim(0);
     let c = x.dim(1);
@@ -37,7 +40,10 @@ pub fn try_group_norm(x: &Tensor, groups: usize, eps: f32) -> Result<Tensor, Ten
         ));
     }
     if !(eps >= 0.0) {
-        return Err(TensorError::geometry("group_norm", "eps must be non-negative"));
+        return Err(TensorError::geometry(
+            "group_norm",
+            "eps must be non-negative",
+        ));
     }
 
     let spatial: usize = x.shape[2..].iter().product();

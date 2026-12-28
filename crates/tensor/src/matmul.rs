@@ -165,8 +165,7 @@ pub(crate) fn matmul_2d(a: &[f32], b: &[f32], out: &mut [f32], m: usize, k: usiz
 fn kernel_dispatch(a: &[f32], b: &[f32], out: &mut [f32], m: usize, k: usize, n: usize) {
     #[cfg(target_arch = "x86_64")]
     {
-        if std::arch::is_x86_feature_detected!("avx2")
-            && std::arch::is_x86_feature_detected!("fma")
+        if std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")
         {
             // SAFETY: the feature checks above guarantee `avx2` and `fma` are
             // present, which is exactly the contract of the target-feature
@@ -208,14 +207,7 @@ where
 /// Portable blocked kernel: `i-k-j` order over each panel, unit-stride inner loop.
 ///
 /// Accumulates into `out`, which the caller has already zeroed.
-pub(crate) fn kernel_portable(
-    a: &[f32],
-    b: &[f32],
-    out: &mut [f32],
-    m: usize,
-    k: usize,
-    n: usize,
-) {
+pub(crate) fn kernel_portable(a: &[f32], b: &[f32], out: &mut [f32], m: usize, k: usize, n: usize) {
     blocked_driver(a, b, out, m, k, n, |a_row, b_window, o_row, kc, n, nc| {
         for kk in 0..kc {
             let av = a_row[kk];
@@ -409,7 +401,9 @@ mod tests {
 
     /// Deterministic pseudo-random data: no external crates, reproducible.
     fn rng(seed: &mut u64) -> f32 {
-        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let bits = (*seed >> 33) as u32;
         (bits as f32 / u32::MAX as f32) * 2.0 - 1.0
     }
@@ -609,7 +603,10 @@ mod tests {
         let out = matmul(&a, &b);
         let dt = t0.elapsed();
         assert_eq!(out.shape, vec![512, 512]);
-        assert!(!out.has_nonfinite(), "512^3 matmul produced non-finite output");
+        assert!(
+            !out.has_nonfinite(),
+            "512^3 matmul produced non-finite output"
+        );
         // Loose sanity bound: even a debug build of the portable kernel is far
         // under this. Guards against accidental O(n^4) behaviour.
         assert!(

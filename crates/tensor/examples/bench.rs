@@ -63,7 +63,12 @@ fn main() {
     for (m, k, n) in sizes {
         for threads in [1usize, 2] {
             let g = bench(m, k, n, threads);
-            println!("  {:<20} {:>10} {:>12.2}", format!("{m}x{k}x{n}"), threads, g);
+            println!(
+                "  {:<20} {:>10} {:>12.2}",
+                format!("{m}x{k}x{n}"),
+                threads,
+                g
+            );
         }
     }
 

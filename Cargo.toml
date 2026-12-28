@@ -28,6 +28,7 @@ members = [
     "crates/effects-vintage",
     "crates/plugin-host",
     "crates/simd",
+    "crates/tensor",
     "crates/vfx",
     "crates/visual-extra",
     "crates/vst3",

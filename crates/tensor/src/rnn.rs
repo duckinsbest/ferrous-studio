@@ -28,8 +28,7 @@ pub fn lstm_cell(
     b: Option<&Tensor>,
     hidden: usize,
 ) -> Tensor {
-    try_lstm_cell(x, h, c, w_ih, w_hh, b, hidden)
-        .unwrap_or_else(|e| panic!("lstm_cell: {e}"))
+    try_lstm_cell(x, h, c, w_ih, w_hh, b, hidden).unwrap_or_else(|e| panic!("lstm_cell: {e}"))
 }
 
 /// Fallible [`lstm_cell`].
@@ -248,9 +247,7 @@ mod tests {
             let xv = x.data[bi];
             let hv = h_before[bi];
             let cv = c_before[bi];
-            let pre = |g: usize| -> f32 {
-                w_ih.data[g] * xv + w_hh.data[g] * hv + bias.data[g]
-            };
+            let pre = |g: usize| -> f32 { w_ih.data[g] * xv + w_hh.data[g] * hv + bias.data[g] };
             let ig = sigmoid(pre(0));
             let fg = sigmoid(pre(1));
             let gg = tanh(pre(2));
@@ -288,6 +285,8 @@ mod tests {
         let bad_bias = Tensor::zeros(&[3]);
         assert!(try_lstm_cell(&x, &mut h, &mut c, &w_ih, &w_hh, Some(&bad_bias), 2).is_err());
 
-        assert!(try_lstm_cell(&Tensor::zeros(&[1]), &mut h, &mut c, &w_ih, &w_hh, None, 2).is_err());
+        assert!(
+            try_lstm_cell(&Tensor::zeros(&[1]), &mut h, &mut c, &w_ih, &w_hh, None, 2).is_err()
+        );
     }
 }

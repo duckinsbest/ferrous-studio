@@ -1548,6 +1548,10 @@ name = "fs-simd"
 version = "0.1.0"
 
 [[package]]
+name = "fs-tensor"
+version = "0.1.0"
+
+[[package]]
 name = "fs-utility"
 version = "0.1.0"
 dependencies = [

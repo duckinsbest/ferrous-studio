@@ -37,9 +37,9 @@ pub(crate) fn compute_strides(shape: &[usize]) -> Vec<usize> {
 pub(crate) fn numel(shape: &[usize]) -> Result<usize, TensorError> {
     let mut n = 1usize;
     for &d in shape {
-        n = n.checked_mul(d).ok_or_else(|| {
-            TensorError::geometry("shape", "element count overflows usize")
-        })?;
+        n = n
+            .checked_mul(d)
+            .ok_or_else(|| TensorError::geometry("shape", "element count overflows usize"))?;
     }
     Ok(n)
 }

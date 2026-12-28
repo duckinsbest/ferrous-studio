@@ -8,8 +8,6 @@ repository = "https://example.invalid/ferrous-studio"
 keywords = ["tensor", "neural-network", "demucs", "simd"]
 categories = ["science", "multimedia::audio"]
 
-[workspace]
-
 [dependencies]
 
 # Numeric kernels are pointless without optimisation, and the perf smoke test
