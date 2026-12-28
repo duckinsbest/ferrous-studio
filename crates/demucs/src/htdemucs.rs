@@ -166,8 +166,11 @@ impl HtDemucsConfig {
     }
 
     /// Number of samples the time branch needs to divide evenly through every level.
+    ///
+    /// Every encoder level strides by 4 (`k = 8, s = 4`), so the product is
+    /// `4^depth`, independent of the channel `growth` factor.
     pub fn time_block(&self) -> usize {
-        self.growth.pow(self.depth as u32)
+        4usize.pow(self.depth as u32)
     }
 
     /// Padding quantum that keeps both branches exact: `lcm(4^depth, hop)`.
@@ -566,6 +569,12 @@ impl HtDemucs {
     /// `x` is `[1, 2, T]` (a `[2, T]` input is treated as a batch of one) and
     /// the result is `[1, sources, 2, T]` — the four stems, channel-interleaved
     /// per source, cropped back to the input length.
+    ///
+    /// Any positive `T` is accepted. Inputs shorter than the model's alignment
+    /// (`4^depth` samples, 1024 at the defaults) are zero-padded up to it and
+    /// the result is cropped back, so a very short buffer comes back mostly
+    /// silent — that is the padding, not a bug. Use the
+    /// [`crate::pipeline`] for anything shorter than one segment.
     pub fn forward(&self, x: &Tensor, weights: &Weights) -> Result<Tensor, ModelError> {
         let (b, ch, t) = match x.shape.len() {
             3 => (x.shape[0], x.shape[1], x.shape[2]),
@@ -597,11 +606,8 @@ impl HtDemucs {
                 x.shape
             )));
         }
-        if t < 2 * self.cfg.hop {
-            return Err(ModelError::BadInput(format!(
-                "need at least {} samples, got {t}",
-                2 * self.cfg.hop
-            )));
+        if t == 0 {
+            return Err(ModelError::BadInput("zero-length input".into()));
         }
 
         let ac = self.cfg.audio_channels;
@@ -997,7 +1003,8 @@ mod tests {
         let m = model();
         let w = synthetic_weights(&HtDemucsConfig::default());
 
-        let t = 2048usize;
+        // 1024 = 4^5 is the shortest input the five stride-4 levels accept.
+        let t = 1024usize;
         let mut rng = Rng::new(99);
         let data: Vec<f32> = (0..2 * t).map(|_| rng.uniform(0.5)).collect();
         let x = Tensor {
@@ -1062,11 +1069,24 @@ mod tests {
             .unwrap_err(),
             ModelError::BadInput(_)
         ));
+        // Data length that disagrees with the shape.
         assert!(matches!(
             m.forward(
                 &Tensor {
-                    data: vec![0.0; 10],
+                    data: vec![0.0; 9],
                     shape: vec![1, 2, 5]
+                },
+                &w
+            )
+            .unwrap_err(),
+            ModelError::BadInput(_)
+        ));
+        // Empty input.
+        assert!(matches!(
+            m.forward(
+                &Tensor {
+                    data: Vec::new(),
+                    shape: vec![1, 2, 0]
                 },
                 &w
             )

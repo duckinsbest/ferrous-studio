@@ -1,0 +1,10 @@
+[package]
+name = "fs-input"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+fs-model = { path = "../model" }
+midir = "0.10"
+anyhow = "1"

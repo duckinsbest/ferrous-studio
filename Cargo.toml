@@ -27,6 +27,7 @@ members = [
     "crates/effects-pitch",
     "crates/effects-transient",
     "crates/effects-vintage",
+    "crates/input",
     "crates/plugin-host",
     "crates/simd",
     "crates/stems",

@@ -80,6 +80,7 @@ pub mod plugin;
 pub mod separator;
 pub mod stft;
 
+pub use plugin::register_all;
 pub use separator::{
     read_stem_wav, separate_mono, separate_stereo, write_stem_wav, Separation, SeparationOptions,
     Stem,

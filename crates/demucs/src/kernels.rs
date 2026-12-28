@@ -87,10 +87,12 @@ pub(crate) fn scale_channels(x: &mut A, gain: &[f32]) {
     }
 }
 
-/// 1-D convolution over the last axis of a `[C_in, L]` array.
+/// Reference 1-D convolution over the last axis of a `[C_in, L]` array.
 ///
-/// Weight layout is PyTorch's `[C_out, C_in, K]`; `bias` is `[C_out]`.
-pub(crate) fn conv1d(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) -> A {
+/// Weight layout is PyTorch's `[C_out, C_in, K]`; `bias` is `[C_out]`. This is
+/// the straight-line version every shape is checked against; the production
+/// path is [`conv1d`], which lowers to `fs-tensor`'s im2col matmul.
+pub(crate) fn conv1d_scalar(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) -> A {
     let cin = x.s[0];
     let lin = x.s[1];
     let cout = w.s[0];
@@ -130,11 +132,11 @@ pub(crate) fn conv1d(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) 
     out
 }
 
-/// Transposed 1-D convolution over the last axis of a `[C_in, L]` array.
+/// Reference transposed 1-D convolution. See [`conv_transpose1d`].
 ///
 /// Weight layout is PyTorch's `[C_in, C_out, K]`; output length is
 /// `(L - 1) * stride + K - 2 * pad + out_pad`.
-pub(crate) fn conv_transpose1d(
+pub(crate) fn conv_transpose1d_scalar(
     x: &A,
     w: &A,
     bias: Option<&A>,
@@ -191,11 +193,11 @@ pub(crate) fn conv_transpose1d(
     out
 }
 
-/// 2-D convolution over `[C_in, H, W]`.
+/// Reference 2-D convolution. See [`conv2d`].
 ///
 /// Weight layout is `[C_out, C_in, KH, KW]`; `bias` is `[C_out]`. Padding is
 /// symmetric in both spatial axes.
-pub(crate) fn conv2d(
+pub(crate) fn conv2d_scalar(
     x: &A,
     w: &A,
     bias: Option<&A>,
@@ -258,10 +260,10 @@ pub(crate) fn conv2d(
     out
 }
 
-/// Transposed 2-D convolution over `[C_in, H, W]`.
+/// Reference transposed 2-D convolution. See [`conv_transpose2d`].
 ///
 /// Weight layout is `[C_in, C_out, KH, KW]` (PyTorch's `ConvTranspose2d`).
-pub(crate) fn conv_transpose2d(
+pub(crate) fn conv_transpose2d_scalar(
     x: &A,
     w: &A,
     bias: Option<&A>,
@@ -332,6 +334,145 @@ pub(crate) fn conv_transpose2d(
         }
     }
     out
+}
+
+
+/// Wrap `[C, ...]` as a batch-of-one tensor of the given rank.
+fn batched(x: &A) -> Tensor {
+    let mut shape = vec![1usize];
+    shape.extend_from_slice(&x.s);
+    Tensor {
+        data: x.d.clone(),
+        shape,
+    }
+}
+
+/// Drop the leading batch axis of 1 from a tensor.
+fn unbatched(t: Tensor) -> A {
+    let mut s = t.shape;
+    if s.first() == Some(&1) {
+        s.remove(0);
+    }
+    A::new(t.data, s)
+}
+
+/// 1-D convolution over the last axis of a `[C_in, L]` array.
+///
+/// Weight layout is PyTorch's `[C_out, C_in, K]`; `bias` is `[C_out]`.
+/// Delegates to [`fs_tensor::conv1d`] (im2col + blocked matmul) and agrees with
+/// [`conv1d_scalar`] to float rounding.
+pub(crate) fn conv1d(x: &A, w: &A, bias: Option<&A>, stride: usize, pad: usize) -> A {
+    let padded = x.s[1] + 2 * pad;
+    let k = w.s[2];
+    if padded < k || stride == 0 {
+        return A::zeros(&[w.s[0], 0]);
+    }
+    let bt = bias.map(A::to_tensor);
+    unbatched(fs_tensor::conv1d(&batched(x), &w.to_tensor(), bt.as_ref(), stride, pad))
+}
+
+/// Transposed 1-D convolution over the last axis of a `[C_in, L]` array.
+///
+/// Weight layout is PyTorch's `[C_in, C_out, K]`; output length is
+/// `(L - 1) * stride + K - 2 * pad + out_pad`. Expressed as a `[1, C, 1, L]`
+/// transposed 2-D convolution so it reuses the shared kernel.
+pub(crate) fn conv_transpose1d(
+    x: &A,
+    w: &A,
+    bias: Option<&A>,
+    stride: usize,
+    pad: usize,
+    out_pad: usize,
+) -> A {
+    let (cin, lin) = (x.s[0], x.s[1]);
+    let (cout, k) = (w.s[1], w.s[2]);
+    if lin == 0 || stride == 0 {
+        return A::zeros(&[cout, 0]);
+    }
+    let lout = (lin - 1) * stride + k + out_pad;
+    if lout <= 2 * pad {
+        return A::zeros(&[cout, 0]);
+    }
+    let lout = lout - 2 * pad;
+
+    let xt = Tensor {
+        data: x.d.clone(),
+        shape: vec![1, cin, 1, lin],
+    };
+    let wt = Tensor {
+        data: w.d.clone(),
+        shape: vec![cin, cout, 1, k],
+    };
+    let bt = bias.map(A::to_tensor);
+    let y = fs_tensor::conv_transpose2d(&xt, &wt, bt.as_ref(), (1, stride), (0, pad), (0, out_pad));
+    A::new(y.data, vec![cout, lout])
+}
+
+/// 2-D convolution over `[C_in, H, W]`.
+///
+/// Weight layout is `[C_out, C_in, KH, KW]`; `bias` is `[C_out]`. Padding is
+/// symmetric in both spatial axes. Delegates to [`fs_tensor::conv2d`].
+pub(crate) fn conv2d(
+    x: &A,
+    w: &A,
+    bias: Option<&A>,
+    stride: (usize, usize),
+    pad: (usize, usize),
+) -> A {
+    let ph = x.s[1] + 2 * pad.0;
+    let pw = x.s[2] + 2 * pad.1;
+    if ph < w.s[2] || pw < w.s[3] || stride.0 == 0 || stride.1 == 0 {
+        return A::zeros(&[w.s[0], 0, 0]);
+    }
+    let bt = bias.map(A::to_tensor);
+    unbatched(fs_tensor::conv2d(
+        &batched(x),
+        &w.to_tensor(),
+        bt.as_ref(),
+        stride,
+        pad,
+        (1, 1),
+    ))
+}
+
+/// Transposed 2-D convolution over `[C_in, H, W]`.
+///
+/// Weight layout is `[C_in, C_out, KH, KW]` (PyTorch's `ConvTranspose2d`).
+/// Delegates to [`fs_tensor::conv_transpose2d`].
+pub(crate) fn conv_transpose2d(
+    x: &A,
+    w: &A,
+    bias: Option<&A>,
+    stride: (usize, usize),
+    pad: (usize, usize),
+    out_pad: (usize, usize),
+) -> A {
+    let (cin, h, wid) = (x.s[0], x.s[1], x.s[2]);
+    let cout = w.s[1];
+    if h == 0 || wid == 0 || stride.0 == 0 || stride.1 == 0 {
+        return A::zeros(&[cout, 0, 0]);
+    }
+    let ho = (h - 1) * stride.0 + w.s[2] + out_pad.0;
+    let wo = (wid - 1) * stride.1 + w.s[3] + out_pad.1;
+    if ho <= 2 * pad.0 || wo <= 2 * pad.1 {
+        return A::zeros(&[cout, 0, 0]);
+    }
+    let ho = ho - 2 * pad.0;
+    let wo = wo - 2 * pad.1;
+
+    let xt = Tensor {
+        data: x.d.clone(),
+        shape: vec![1, cin, h, wid],
+    };
+    let y = fs_tensor::conv_transpose2d(
+        &xt,
+        &w.to_tensor(),
+        bias.map(A::to_tensor).as_ref(),
+        stride,
+        pad,
+        out_pad,
+    );
+    A::new(y.data, vec![cout, ho, wo])
 }
 
 /// Group normalisation over `[C, ...spatial]`.
@@ -437,26 +578,42 @@ pub(crate) fn matmul(a: &A, b: &A) -> A {
 }
 
 /// `x @ w^T + b` for a `[N, in]` input and `[out, in]` weight.
+///
+/// Transposes the weight once and hands the multiply to
+/// [`fs_tensor::matmul`], which dispatches to the blocked AVX2/FMA kernel. The
+/// transpose is `out * in` writes against `rows * out * in` flops, so it is
+/// noise for every shape this model uses.
 pub(crate) fn linear(x: &A, w: &A, bias: &A) -> A {
-    let rows = if x.s.len() > 1 {
-        x.d.len() / x.s[x.s.len() - 1]
-    } else {
-        1
-    };
     let in_dim = x.s[x.s.len() - 1];
+    let rows = if in_dim == 0 { 0 } else { x.d.len() / in_dim };
     let out_dim = w.s[0];
     debug_assert_eq!(w.s[1], in_dim, "linear input dim");
-    let mut out = A::zeros(&[rows, out_dim]);
+    if rows == 0 || out_dim == 0 {
+        return A::zeros(&[rows, out_dim]);
+    }
+
+    let mut wt = vec![0.0f32; in_dim * out_dim];
+    for o in 0..out_dim {
+        let src = o * in_dim;
+        for i in 0..in_dim {
+            wt[i * out_dim + o] = w.d[src + i];
+        }
+    }
+    let a = Tensor {
+        data: x.d.clone(),
+        shape: vec![rows, in_dim],
+    };
+    let b = Tensor {
+        data: wt,
+        shape: vec![in_dim, out_dim],
+    };
+    let y = fs_tensor::matmul(&a, &b);
+
+    let mut out = A::new(y.data, vec![rows, out_dim]);
     for r in 0..rows {
-        let xoff = r * in_dim;
-        let ooff = r * out_dim;
+        let base = r * out_dim;
         for o in 0..out_dim {
-            let mut acc = bias.d[o];
-            let wrow = o * in_dim;
-            for i in 0..in_dim {
-                acc += x.d[xoff + i] * w.d[wrow + i];
-            }
-            out.d[ooff + o] = acc;
+            out.d[base + o] += bias.d[o];
         }
     }
     out
@@ -696,9 +853,10 @@ mod tests {
         let y = conv1d(&x, &w, None, stride, pad);
         assert_eq!(y.s, vec![cout, lin / stride]);
 
+        // Transposed-conv weight is [C_in_of_input, C_out, K].
         let wt = t(
-            (0..cin * cout * k).map(|_| rng.uniform(0.5)).collect(),
-            vec![cin, cout, k],
+            (0..cout * cin * k).map(|_| rng.uniform(0.5)).collect(),
+            vec![cout, cin, k],
         );
         let z = conv_transpose1d(&y, &wt, None, stride, pad, 0);
         assert_eq!(z.s, vec![cin, lin]);
@@ -844,12 +1002,104 @@ mod tests {
         let ipb = t(vec![0.0; 3 * d], vec![3 * d]);
         let opw = t(vec![1.0, 0.0, 0.0, 1.0], vec![d, d]);
         let opb = t(vec![0.0; d], vec![d]);
-        let q = t(vec![1.0, 0.0], vec![1, 2]);
+        let q = t(vec![4.0, 0.0], vec![1, 2]);
         let kv = t(vec![1.0, 0.0, 0.0, 1.0, -1.0, 0.0], vec![3, 2]);
         let out = multi_head_attention(&q, &kv, &ipw, &ipb, &opw, &opb, 1);
-        // Sharp attention on key 0 whose value is [1, 0].
-        assert!(out.d[0] > 0.9, "got {:?}", out.d);
-        assert!(out.d[1].abs() < 0.1, "got {:?}", out.d);
+        // Scores are [4, 0, -4]/sqrt(2) = [2.83, 0, -2.83], so softmax puts
+        // ~93% on key 0 and the output lands near its value [1, 0].
+        assert!(out.d[0] > 0.85, "got {:?}", out.d);
+        assert!(out.d[1].abs() < 0.15, "got {:?}", out.d);
+    }
+
+    /// The production path is `fs-tensor`'s im2col matmul; the `*_scalar`
+    /// functions are the straight-line reference. They must agree.
+    #[test]
+    fn shared_kernels_match_the_reference() {
+        let mut rng = Rng::new(2024);
+        let close = |a: &A, b: &A, what: &str| {
+            assert_eq!(a.s, b.s, "{what}: shapes");
+            for (i, (p, q)) in a.d.iter().zip(b.d.iter()).enumerate() {
+                let tol = 1e-3 * (1.0 + p.abs().max(q.abs()));
+                assert!((p - q).abs() <= tol, "{what}: element {i}: {p} vs {q}");
+            }
+        };
+
+        // conv1d: [3, 37] x [5, 3, 8], stride 4, pad 2
+        let (cin, lin, cout, k) = (3usize, 37usize, 5usize, 8usize);
+        let x = A::new(
+            (0..cin * lin).map(|_| rng.uniform(1.0)).collect(),
+            vec![cin, lin],
+        );
+        let w = A::new(
+            (0..cout * cin * k).map(|_| rng.uniform(0.5)).collect(),
+            vec![cout, cin, k],
+        );
+        let b = A::new((0..cout).map(|_| rng.uniform(0.5)).collect(), vec![cout]);
+        close(
+            &conv1d(&x, &w, Some(&b), 4, 2),
+            &conv1d_scalar(&x, &w, Some(&b), 4, 2),
+            "conv1d",
+        );
+
+        // conv2d: [4, 13, 9] x [6, 4, 4, 4], stride 2, pad 1
+        let (cin, h, wd, cout) = (4usize, 13usize, 9usize, 6usize);
+        let x2 = A::new(
+            (0..cin * h * wd).map(|_| rng.uniform(1.0)).collect(),
+            vec![cin, h, wd],
+        );
+        let w2 = A::new(
+            (0..cout * cin * 16).map(|_| rng.uniform(0.3)).collect(),
+            vec![cout, cin, 4, 4],
+        );
+        let b2 = A::new((0..cout).map(|_| rng.uniform(0.3)).collect(), vec![cout]);
+        close(
+            &conv2d(&x2, &w2, Some(&b2), (2, 2), (1, 1)),
+            &conv2d_scalar(&x2, &w2, Some(&b2), (2, 2), (1, 1)),
+            "conv2d",
+        );
+
+        // conv_transpose1d: [5, 10] x [5, 3, 8], stride 4, pad 2
+        let y = A::new(
+            (0..5 * 10).map(|_| rng.uniform(1.0)).collect(),
+            vec![5, 10],
+        );
+        let wt = A::new(
+            (0..5 * 3 * 8).map(|_| rng.uniform(0.3)).collect(),
+            vec![5, 3, 8],
+        );
+        close(
+            &conv_transpose1d(&y, &wt, None, 4, 2, 0),
+            &conv_transpose1d_scalar(&y, &wt, None, 4, 2, 0),
+            "conv_transpose1d",
+        );
+
+        // conv_transpose2d: [3, 4, 5] x [3, 2, 4, 4], stride 2, pad 1
+        let y2 = A::new(
+            (0..3 * 4 * 5).map(|_| rng.uniform(1.0)).collect(),
+            vec![3, 4, 5],
+        );
+        let wt2 = A::new(
+            (0..3 * 2 * 16).map(|_| rng.uniform(0.3)).collect(),
+            vec![3, 2, 4, 4],
+        );
+        let bt2 = A::new((0..2).map(|_| rng.uniform(0.3)).collect(), vec![2]);
+        close(
+            &conv_transpose2d(&y2, &wt2, Some(&bt2), (2, 2), (1, 1), (0, 0)),
+            &conv_transpose2d_scalar(&y2, &wt2, Some(&bt2), (2, 2), (1, 1), (0, 0)),
+            "conv_transpose2d",
+        );
+    }
+
+    #[test]
+    fn degenerate_conv_shapes_return_empty() {
+        // Kernel wider than the padded input: no output, no panic.
+        let x = A::new(vec![1.0, 2.0], vec![1, 2]);
+        let w = A::new(vec![1.0; 8], vec![1, 1, 8]);
+        let y = conv1d(&x, &w, None, 4, 2);
+        assert_eq!(y.s, vec![1, 0]);
+        assert!(y.d.is_empty());
+        let y = conv_transpose1d(&A::zeros(&[1, 0]), &A::zeros(&[1, 1, 8]), None, 4, 2, 0);
+        assert_eq!(y.s, vec![1, 0]);
     }
 
     #[test]

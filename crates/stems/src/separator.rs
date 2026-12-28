@@ -570,9 +570,12 @@ mod tests {
         for i in 0..n {
             let t = i as f32 / SR as f32;
             let bass = 0.30 * (2.0 * PI * 55.0 * t).sin();
-            let vib = 1.0 + 0.02 * (2.0 * PI * 5.0 * t).sin();
-            let voice = 0.34 * (2.0 * PI * 400.0 * vib * t).sin()
-                + 0.16 * (2.0 * PI * 800.0 * vib * t).sin();
+            // Proper phase-modulated vibrato: instantaneous frequency is
+            // 400 Hz ± 10 Hz. (Multiplying `t` by the modulator would make a
+            // wide chirp instead of a vibrato.)
+            let vib = 2.0 * (2.0 * PI * 5.0 * t).sin();
+            let voice = 0.34 * (2.0 * PI * 400.0 * t + vib).sin()
+                + 0.16 * (2.0 * PI * 800.0 * t + 2.0 * vib).sin();
             let other = 0.25 * (2.0 * PI * 1500.0 * t).sin();
             let click = if i % (SR as usize / 2) == 0 { 0.3 } else { 0.0 };
 

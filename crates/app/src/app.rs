@@ -530,52 +530,95 @@ impl App {
 
     fn tab_strip(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(2.0, 0.0);
-            for tab in Tab::ALL {
-                let active = self.tab == tab;
-                let text = egui::RichText::new(tab.label())
-                    .font(theme::mono(10.5))
-                    .color(if active { theme::BONE } else { theme::MUTED });
-                let resp = ui.add(
-                    egui::Button::new(text)
-                        .frame(false)
-                        .min_size(egui::vec2(66.0, 17.0)),
+            ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+
+            // A segmented control: one rounded trough, one pill per tab.
+            let seg_h = 22.0;
+            let labels: Vec<&str> = Tab::ALL.iter().map(|t| t.label()).collect();
+            let widths: Vec<f32> = labels
+                .iter()
+                .map(|l| (l.chars().count() as f32 * 7.4 + 26.0).max(74.0))
+                .collect();
+            let total: f32 = widths.iter().sum::<f32>() + 4.0;
+
+            let (trough, _) =
+                ui.allocate_exact_size(egui::vec2(total, seg_h + 4.0), egui::Sense::hover());
+            ui.painter()
+                .rect_filled(trough, egui::Rounding::same(6.0), theme::PANEL_HI);
+            ui.painter().rect_stroke(
+                trough,
+                egui::Rounding::same(6.0),
+                egui::Stroke::new(1.0_f32, theme::GRID),
+            );
+
+            let mut x = trough.left() + 2.0;
+            for (i, tab) in Tab::ALL.iter().enumerate() {
+                let w = widths[i];
+                let pill = egui::Rect::from_min_size(
+                    egui::pos2(x, trough.top() + 2.0),
+                    egui::vec2(w, seg_h),
                 );
+                let active = self.tab == *tab;
+                let resp = ui.interact(pill, ui.id().with(("tab", i)), egui::Sense::click());
+
                 if active {
-                    let r = resp.rect;
-                    ui.painter().line_segment(
-                        [
-                            egui::pos2(r.left(), r.bottom()),
-                            egui::pos2(r.right(), r.bottom()),
-                        ],
+                    ui.painter()
+                        .rect_filled(pill, egui::Rounding::same(4.0), theme::PANEL_TOP);
+                    ui.painter().rect_stroke(
+                        pill,
+                        egui::Rounding::same(4.0),
                         egui::Stroke::new(1.0_f32, theme::BLUE),
                     );
-                }
-                if resp.clicked() {
-                    self.tab = tab;
-                }
-                if resp.hovered() && !active {
-                    ui.painter().line_segment(
-                        [
-                            egui::pos2(resp.rect.left(), resp.rect.bottom()),
-                            egui::pos2(resp.rect.right(), resp.rect.bottom()),
-                        ],
-                        egui::Stroke::new(1.0_f32, theme::GRID_BAR),
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(
+                        pill,
+                        egui::Rounding::same(4.0),
+                        theme::PANEL_TOP.gamma_multiply(0.5),
                     );
                 }
+
+                let color = if active {
+                    theme::BONE
+                } else if resp.hovered() {
+                    theme::BONE.gamma_multiply(0.8)
+                } else {
+                    theme::MUTED
+                };
+                ui.painter().text(
+                    pill.center(),
+                    egui::Align2::CENTER_CENTER,
+                    tab.label(),
+                    theme::mono(11.0),
+                    color,
+                );
+
+                if active {
+                    // small accent dot on the left edge of the active pill
+                    ui.painter().circle_filled(
+                        egui::pos2(pill.left() + 8.0, pill.center().y),
+                        2.0,
+                        theme::BLUE,
+                    );
+                }
+
+                if resp.clicked() {
+                    self.tab = *tab;
+                }
+                x += w;
             }
-            ui.add_space(8.0);
+
+            ui.add_space(14.0);
+
             let pattern_name = self
                 .active_pattern_id()
                 .and_then(|id| self.engine.song().pattern(id).map(|p| p.name.clone()))
                 .unwrap_or_else(|| String::from("—"));
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(format!("pattern · {pattern_name}"))
-                        .font(theme::mono(9.5))
-                        .color(theme::MUTED),
-                )
-                .selectable(false),
+            ui.painter().text(
+                egui::pos2(ui.cursor().left(), trough.center().y),
+                egui::Align2::LEFT_CENTER,
+                format!("PATTERN  {pattern_name}"),
+                theme::mono(9.5),
+                theme::MUTED,
             );
         });
     }
@@ -716,25 +759,25 @@ impl eframe::App for App {
         self.handle_keys(ctx);
 
         egui::TopBottomPanel::top("transport")
-            .exact_height(44.0)
+            .exact_height(52.0)
             .frame(theme::panel_frame())
             .show(ctx, |ui| transport::show(self, ui));
 
         egui::TopBottomPanel::bottom("status")
-            .exact_height(23.0)
+            .exact_height(26.0)
             .frame(theme::panel_frame())
             .show(ctx, |ui| self.status_bar(ui));
 
         egui::SidePanel::left("channel_rack")
             .resizable(true)
-            .default_width(252.0)
+            .default_width(258.0)
             .width_range(196.0..=400.0)
             .frame(theme::panel_frame())
             .show(ctx, |ui| channel_rack::show(self, ui));
 
         egui::SidePanel::right("inspector")
             .resizable(true)
-            .default_width(272.0)
+            .default_width(280.0)
             .width_range(220.0..=420.0)
             .frame(theme::panel_frame())
             .show(ctx, |ui| inspector::show(self, ui));

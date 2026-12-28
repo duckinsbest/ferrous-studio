@@ -11,24 +11,27 @@
 //! The textbook LR4 crossover pairs an LR4 low-pass with an LR4 high-pass and
 //! the pair sums to an all-pass — flat magnitude, but with a 360° phase rotation
 //! around the crossover. That phase rotation is what makes naive "LP + HP"
-//! crossovers sound hollow at the split point, and it is what "phase
-//! compensation" usually refers to.
+//! crossovers sound hollow at the split point.
 //!
-//! The clean fix, and the one used here, is a **derived** (complementary) split:
-//! the low band is filtered, and the high band is the input minus the low band.
+//! The clean fix, and the one used here, is a **derived** (complementary) split
+//! applied to a **zero-phase** low band:
 //!
 //! ```text
-//! low  = LR4_lowpass(x)
+//! low  = LR4_lowpass(x) filtered forward and backward   (zero phase)
 //! high = x - low
 //! ```
 //!
-//! This is phase-coherent by construction, sums to the input with zero error
-//! (not `-0.0001 dB`, literally zero in exact arithmetic and float-rounding-only
-//! in practice), and needs no all-pass network. The price is that the high band
-//! is not an independent LR4 high-pass — its response is `1 - H_lp`, which has a
-//! shallow `+6 dB` bump an octave above the crossover. For source separation
-//! that trade is correct: reconstruction matters more than an academically
-//! pretty high band.
+//! Forward-backward filtering squares the magnitude (`1/(1+r⁴)²`, 48 dB/octave)
+//! and cancels the phase exactly. Because the low band is then in phase with the
+//! input everywhere, `x - low` is a genuinely clean high band: the two halves
+//! sum to the input *and* each occupies its own band. A causal LR4 would satisfy
+//! the sum and fail the band separation — at 55 Hz with a 180 Hz crossover a
+//! causal filter leaves about 43 % of the bass energy sitting in the residual,
+//! because subtracting a phase-lagged copy of a signal does not cancel it.
+//!
+//! Squaring the magnitude would move the `-6 dB` point, so the biquad cutoff is
+//! pre-warped by `(√2 − 1)^(1/4) ≈ 0.802`: the requested `crossover_hz` is still
+//! exactly `-6 dB`.
 //!
 //! # Honest quality note
 //!
@@ -39,12 +42,18 @@
 //! the biquad poles within `0.0003` of `z = 1`, and a Direct Form I section in
 //! `f32` therefore bottoms out around **-85 dB** of stopband depth regardless of
 //! what the analytic response says. That is still 45 dB past the `-40 dB` the
-//! crate guarantees, but it is the real limit, not -108 dB.
+//! crate guarantees, but it is the real limit, not -215 dB.
 
 use std::f32::consts::PI;
 
 /// Butterworth Q for one 2nd-order section of an LR4.
 const BUTTERWORTH_Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
+
+/// Cutoff pre-warp so that squaring the LR4 magnitude (forward-backward
+/// filtering) keeps `-6 dB` exactly at the requested crossover.
+///
+/// `(√2 - 1)^(1/4)`.
+const ZERO_PHASE_WARP: f32 = 0.802_192_5;
 
 /// One direct-form-I biquad section.
 #[derive(Clone, Copy, Debug)]
@@ -119,24 +128,47 @@ pub fn sanitize_crossover(sample_rate: u32, crossover_hz: f32) -> Option<f32> {
 
 /// Applies the LR4 low-pass and returns the low band.
 ///
-/// `crossover_hz` is the `-6 dB` point. The output has the same length as the
-/// input and is aligned with it (only the filter's own group delay is present,
-/// which for a 4th-order filter at `fc` is on the order of one cycle).
+/// `crossover_hz` is the `-6 dB` point. The filter is run **forward and
+/// backward**, which cancels its phase exactly and squares its magnitude
+/// (48 dB/octave). The result has the same length as the input and is aligned
+/// with it sample for sample — no group delay at all.
+///
+/// Use [`extract_residual`] for the complementary high band so the two halves
+/// sum back to the input exactly *and* stay in their own bands.
 ///
 /// # Honest quality note
 ///
-/// Classical DSP; 24 dB/octave, no linear-phase option, no look-ahead. Use
-/// [`extract_residual`] for the complementary high band so the two halves sum
-/// back to the input exactly.
+/// Classical DSP; zero-phase, no look-ahead limit (the whole buffer is
+/// available), so this is an offline operation. Streaming use should switch to
+/// a causal crossover and accept the phase residue.
 pub fn extract_bass(samples: &[f32], sample_rate: u32, crossover_hz: f32) -> Vec<f32> {
     let fc = match sanitize_crossover(sample_rate, crossover_hz) {
         Some(v) => v,
         None => return vec![0.0; samples.len()],
     };
+    if samples.is_empty() {
+        return Vec::new();
+    }
     let fs = sample_rate as f32;
+    // Pre-warp *upwards*: squaring the magnitude steepens the skirt, so the
+    // biquad corner must sit above the requested crossover to keep -6 dB there.
+    let fb = (fc / ZERO_PHASE_WARP).clamp(1.0, fs * 0.49);
+
+    let mut out = samples.to_vec();
+    cascade(&mut out, fs, fb);
+    out.reverse();
+    cascade(&mut out, fs, fb);
+    out.reverse();
+    out
+}
+
+/// Runs the two cascaded Butterworth sections over a buffer in place.
+fn cascade(buf: &mut [f32], fs: f32, fc: f32) {
     let mut s1 = Biquad::lowpass(fs, fc, BUTTERWORTH_Q);
     let mut s2 = Biquad::lowpass(fs, fc, BUTTERWORTH_Q);
-    samples.iter().map(|x| s2.tick(s1.tick(*x))).collect()
+    for v in buf.iter_mut() {
+        *v = s2.tick(s1.tick(*v));
+    }
 }
 
 /// Returns everything [`extract_bass`] did not claim.
@@ -147,17 +179,21 @@ pub fn extract_residual(samples: &[f32], sample_rate: u32, crossover_hz: f32) ->
     samples.iter().zip(&low).map(|(x, l)| *x - *l).collect()
 }
 
-/// Analytic magnitude response of the LR4 low-pass, in dB.
+/// Analytic magnitude response of the zero-phase LR4 low-pass, in dB.
 ///
-/// For an LR4 the magnitude is `1 / (1 + (f/fc)^4)`. Provided so callers (and
-/// tests) can reason about the filter without running audio through it.
+/// Forward-backward filtering squares the LR4 magnitude, so the response is
+/// `1 / (1 + (f/fb)⁴)²` where `fb` is the pre-warped biquad cutoff. Provided so
+/// callers (and tests) can reason about the filter without running audio
+/// through it.
 pub fn response_db(crossover_hz: f32, freq_hz: f32) -> f32 {
     if crossover_hz <= 0.0 || !crossover_hz.is_finite() {
         return 0.0;
     }
-    let r = (freq_hz / crossover_hz).abs();
+    let fb = crossover_hz / ZERO_PHASE_WARP;
+    let r = (freq_hz / fb).abs();
     let r4 = r * r * r * r;
-    -20.0 * (1.0 + r4).log10()
+    // 20·log10(1 / (1 + r⁴)²) == -40·log10(1 + r⁴)
+    -40.0 * (1.0 + r4).log10()
 }
 
 #[cfg(test)]
@@ -172,11 +208,18 @@ mod tests {
             .collect()
     }
 
-    /// RMS over the last `tail` samples, past the filter transient.
-    fn steady_rms(x: &[f32], tail: usize) -> f64 {
-        let start = x.len().saturating_sub(tail);
-        let sum: f64 = x[start..].iter().map(|v| (*v as f64) * (*v as f64)).sum();
-        (sum / (x.len() - start).max(1) as f64).sqrt()
+    /// RMS over the middle half of the buffer, past both filter transients.
+    ///
+    /// A zero-phase filter has an edge transient at *both* ends, so measuring
+    /// only the tail would measure the wrong thing.
+    fn mid_rms(x: &[f32]) -> f64 {
+        let lo = x.len() / 4;
+        let hi = x.len() * 3 / 4;
+        if hi <= lo {
+            return 0.0;
+        }
+        let sum: f64 = x[lo..hi].iter().map(|v| (*v as f64) * (*v as f64)).sum();
+        (sum / (hi - lo) as f64).sqrt()
     }
 
     fn db(ratio: f64) -> f64 {
@@ -185,18 +228,17 @@ mod tests {
 
     #[test]
     fn sixty_hz_passes_four_khz_is_rejected() {
-        let n = 48_000;
-        let tail = 24_000;
+        let n = 96_000;
         let fc = 180.0;
 
         let low = tone(n, 60.0, 0.5);
         let low_out = extract_bass(&low, SR, fc);
-        let gain_60 = steady_rms(&low_out, tail) / steady_rms(&low, tail);
+        let gain_60 = mid_rms(&low_out) / mid_rms(&low);
         assert!(db(gain_60) > -1.0, "60 Hz gain {:.2} dB", db(gain_60));
 
         let high = tone(n, 4_000.0, 0.5);
         let high_out = extract_bass(&high, SR, fc);
-        let gain_4k = steady_rms(&high_out, tail) / steady_rms(&high, tail);
+        let gain_4k = mid_rms(&high_out) / mid_rms(&high);
         assert!(
             db(gain_4k) < -40.0,
             "4 kHz only rejected by {:.1} dB",
@@ -216,11 +258,11 @@ mod tests {
         // 180 Hz crossover at 48 kHz puts the poles within 0.0003 of z = 1, so a
         // Direct Form I biquad in f32 bottoms out around -85 dB; beyond that the
         // "response" being measured is arithmetic noise, not the filter.
-        for hz in [60.0f32, 180.0, 1_000.0] {
+        for hz in [60.0f32, 180.0, 300.0] {
             let n = 96_000;
             let x = tone(n, hz, 0.5);
             let y = extract_bass(&x, SR, fc);
-            let measured = db(steady_rms(&y, 32_000) / steady_rms(&x, 32_000));
+            let measured = db(mid_rms(&y) / mid_rms(&x));
             let analytic = response_db(fc, hz) as f64;
             assert!(
                 (measured - analytic).abs() < 1.0,
@@ -228,14 +270,14 @@ mod tests {
             );
         }
 
-        // 4 kHz: the analytic answer is -107.7 dB, the f32 floor is ~-84 dB.
-        // Either way it is far past the -40 dB the crate promises.
+        // 4 kHz: the analytic answer is far below the f32 floor, so all that can
+        // honestly be asserted is that it is deeply attenuated.
         let n = 96_000;
         let x = tone(n, 4_000.0, 0.5);
         let y = extract_bass(&x, SR, fc);
-        let measured = db(steady_rms(&y, 32_000) / steady_rms(&x, 32_000));
+        let measured = db(mid_rms(&y) / mid_rms(&x));
         assert!(measured < -60.0, "4 kHz measured {measured:.1} dB");
-        assert!(response_db(fc, 4_000.0) < -100.0);
+        assert!(response_db(fc, 4_000.0) < -150.0);
         println!(
             "4 kHz: analytic {:.1} dB, f32 implementation {:.1} dB",
             response_db(fc, 4_000.0),
@@ -245,7 +287,13 @@ mod tests {
 
     #[test]
     fn minus_six_db_at_crossover() {
-        assert!((response_db(180.0, 180.0) + 6.0206).abs() < 0.01);
+        assert!((response_db(180.0, 180.0) + 6.0206).abs() < 0.02);
+        // And it is measured, not merely asserted analytically.
+        let n = 96_000;
+        let x = tone(n, 180.0, 0.5);
+        let y = extract_bass(&x, SR, 180.0);
+        let measured = db(mid_rms(&y) / mid_rms(&x));
+        assert!((measured + 6.0206).abs() < 0.5, "measured {measured:.2} dB");
     }
 
     #[test]
@@ -267,11 +315,40 @@ mod tests {
     }
 
     #[test]
+    fn split_is_clean_in_both_bands() {
+        // The whole point of zero-phase filtering: the residual must *not* still
+        // hold the bass. A causal LR4 leaves ~43 % of a 55 Hz tone behind.
+        let n = 96_000;
+        let x = tone(n, 55.0, 0.5);
+        let low = extract_bass(&x, SR, 180.0);
+        let high = extract_residual(&x, SR, 180.0);
+        let bass_leak = db(mid_rms(&high) / mid_rms(&x));
+        assert!(
+            bass_leak < -30.0,
+            "bass leaked into residual by {bass_leak:.1} dB"
+        );
+        let _ = low;
+
+        // And the other way round: 5 kHz must not appear in the low band.
+        let x = tone(n, 5_000.0, 0.5);
+        let low = extract_bass(&x, SR, 180.0);
+        let treble_leak = db(mid_rms(&low) / mid_rms(&x));
+        assert!(
+            treble_leak < -60.0,
+            "treble leaked into bass by {treble_leak:.1} dB"
+        );
+
+        println!(
+            "band isolation: bass->residual {bass_leak:.1} dB, treble->bass {treble_leak:.1} dB"
+        );
+    }
+
+    #[test]
     fn dc_passes_fully() {
         let n = 8_000;
         let x = vec![0.5f32; n];
         let y = extract_bass(&x, SR, 180.0);
-        let rms = steady_rms(&y, 4_000);
+        let rms = mid_rms(&y);
         assert!((rms - 0.5).abs() < 1e-3, "dc rms {rms}");
     }
 

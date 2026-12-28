@@ -1,0 +1,16 @@
+[package]
+name = "fs-record"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace]
+
+[dependencies]
+fs-model = { path = "../model" }
+fs-engine = { path = "../engine" }
+fs-format = { path = "../format" }
+fs-stems = { path = "../stems" }
+fs-plugin-api = { path = "../plugin-api" }
+cpal = "0.15"
+anyhow = "1"

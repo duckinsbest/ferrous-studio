@@ -392,7 +392,7 @@ mod tests {
         let mut acc = vec![0.0f32; len];
         for t in 0..frames {
             for i in 0..n {
-                let idx = t * hop + i - n / 2;
+                let idx = (t * hop + i) as isize - (n / 2) as isize;
                 if idx >= 0 && (idx as usize) < len {
                     acc[idx as usize] += w[i] * w[i];
                 }

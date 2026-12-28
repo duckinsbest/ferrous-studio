@@ -1,37 +1,41 @@
 //! Visual identity: palette, typography and the egui style install pass.
 //!
 //! Nothing here draws widgets; it only decides how everything looks.
+//!
+//! The palette is warm charcoal rather than blue-black: every surface carries a
+//! little red so long sessions do not feel like staring into a void, and text
+//! sits far enough from its background to survive a dim screen.
 
 use egui::{Color32, FontId, Rounding, Stroke, TextStyle, Vec2};
 
 /* ───────────────────────────── palette ───────────────────────────── */
 
 /// Deepest background, used behind the editors.
-pub const INK: Color32 = Color32::from_rgb(0x0b, 0x0a, 0x0e);
+pub const INK: Color32 = Color32::from_rgb(0x14, 0x12, 0x11);
 /// Panel background.
-pub const PANEL: Color32 = Color32::from_rgb(0x13, 0x11, 0x18);
+pub const PANEL: Color32 = Color32::from_rgb(0x1e, 0x1b, 0x19);
 /// Raised surface inside a panel (strip backgrounds, widget fills).
-pub const PANEL_HI: Color32 = Color32::from_rgb(0x1b, 0x18, 0x21);
+pub const PANEL_HI: Color32 = Color32::from_rgb(0x28, 0x24, 0x21);
 /// Highest surface (hovered rows, popups).
-pub const PANEL_TOP: Color32 = Color32::from_rgb(0x24, 0x20, 0x2b);
+pub const PANEL_TOP: Color32 = Color32::from_rgb(0x36, 0x30, 0x2b);
 /// Primary text.
-pub const BONE: Color32 = Color32::from_rgb(0xe9, 0xe3, 0xd5);
+pub const BONE: Color32 = Color32::from_rgb(0xf2, 0xec, 0xdf);
 /// Secondary / disabled text.
-pub const MUTED: Color32 = Color32::from_rgb(0x6b, 0x64, 0x59);
+pub const MUTED: Color32 = Color32::from_rgb(0x9a, 0x90, 0x83);
 /// Hairline separators and grid lines.
-pub const GRID: Color32 = Color32::from_rgb(0x2a, 0x26, 0x32);
+pub const GRID: Color32 = Color32::from_rgb(0x3a, 0x34, 0x2e);
 /// Stronger grid line, every bar.
-pub const GRID_BAR: Color32 = Color32::from_rgb(0x3d, 0x37, 0x48);
+pub const GRID_BAR: Color32 = Color32::from_rgb(0x55, 0x4b, 0x40);
 /// Primary accent, selection and playhead.
-pub const BLUE: Color32 = Color32::from_rgb(0x5b, 0x8f, 0xd6);
+pub const BLUE: Color32 = Color32::from_rgb(0x6b, 0x9e, 0xe6);
 /// Secondary accent, warnings, solo.
-pub const AMBER: Color32 = Color32::from_rgb(0xc8, 0x86, 0x2f);
+pub const AMBER: Color32 = Color32::from_rgb(0xd9, 0x94, 0x3a);
 /// Alarm, record, mute, clipping.
-pub const RED: Color32 = Color32::from_rgb(0xe0, 0x53, 0x3f);
+pub const RED: Color32 = Color32::from_rgb(0xe8, 0x5f, 0x4a);
 /// Tertiary accent, automation and sends.
-pub const VIOLET: Color32 = Color32::from_rgb(0x8f, 0x6f, 0xd0);
+pub const VIOLET: Color32 = Color32::from_rgb(0x9c, 0x7d, 0xdd);
 /// Rising meter colour.
-pub const MINT: Color32 = Color32::from_rgb(0x5f, 0xc0, 0x8a);
+pub const MINT: Color32 = Color32::from_rgb(0x6f, 0xd0, 0x9a);
 
 /* ───────────────────────────── helpers ───────────────────────────── */
 
@@ -58,7 +62,7 @@ pub fn is_black_key(pitch: u8) -> bool {
 pub fn panel_frame() -> egui::Frame {
     egui::Frame::none()
         .fill(PANEL)
-        .inner_margin(egui::Margin::symmetric(6.0, 5.0))
+        .inner_margin(egui::Margin::symmetric(8.0, 6.0))
         .stroke(Stroke::new(1.0_f32, GRID))
 }
 
@@ -73,8 +77,8 @@ pub fn editor_frame() -> egui::Frame {
 pub fn sub_frame() -> egui::Frame {
     egui::Frame::none()
         .fill(PANEL_HI)
-        .inner_margin(egui::Margin::symmetric(4.0, 3.0))
-        .rounding(Rounding::same(1.0))
+        .inner_margin(egui::Margin::symmetric(5.0, 4.0))
+        .rounding(Rounding::same(2.0))
         .stroke(Stroke::new(1.0_f32, GRID))
 }
 
@@ -98,7 +102,7 @@ pub fn vrule(ui: &mut egui::Ui) {
     );
 }
 
-/// Section caption used above groups of controls.
+/// Inline caption, for use inside a horizontal row.
 pub fn caption(ui: &mut egui::Ui, text: &str) {
     ui.add(
         egui::Label::new(
@@ -108,6 +112,24 @@ pub fn caption(ui: &mut egui::Ui, text: &str) {
         )
         .selectable(false),
     );
+}
+
+/// Full-width section header, for use in a vertical stack.
+///
+/// Sits on a slightly lighter chip so groups read as groups even at a glance.
+pub fn section(ui: &mut egui::Ui, text: &str) {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 17.0), egui::Sense::hover());
+    ui.painter()
+        .rect_filled(rect, 2.0, PANEL_TOP.gamma_multiply(0.55));
+    ui.painter().text(
+        rect.left_center() + Vec2::new(7.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        text.to_uppercase(),
+        mono(9.5),
+        BONE.gamma_multiply(0.85),
+    );
+    ui.add_space(3.0);
 }
 
 /* ───────────────────────────── install ───────────────────────────── */
@@ -125,10 +147,10 @@ pub fn install(ctx: &egui::Context) {
     visuals.extreme_bg_color = INK;
     visuals.faint_bg_color = PANEL_HI;
     visuals.code_bg_color = INK;
-    visuals.window_rounding = Rounding::same(2.0);
-    visuals.menu_rounding = Rounding::same(2.0);
-    visuals.window_stroke = Stroke::new(1.0_f32, GRID);
-    visuals.selection.bg_fill = BLUE.gamma_multiply(0.35);
+    visuals.window_rounding = Rounding::same(3.0);
+    visuals.menu_rounding = Rounding::same(3.0);
+    visuals.window_stroke = Stroke::new(1.0_f32, GRID_BAR);
+    visuals.selection.bg_fill = BLUE.gamma_multiply(0.42);
     visuals.selection.stroke = Stroke::new(1.0_f32, BLUE);
     visuals.hyperlink_color = BLUE;
     visuals.warn_fg_color = AMBER;
@@ -144,7 +166,7 @@ pub fn install(ctx: &egui::Context) {
         &mut w.active,
         &mut w.open,
     ] {
-        widget.rounding = Rounding::same(1.0);
+        widget.rounding = Rounding::same(2.0);
         widget.expansion = 0.0;
     }
     w.noninteractive.bg_fill = PANEL;
@@ -159,11 +181,11 @@ pub fn install(ctx: &egui::Context) {
 
     w.hovered.bg_fill = PANEL_TOP;
     w.hovered.weak_bg_fill = PANEL_TOP;
-    w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE.gamma_multiply(0.7));
+    w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE.gamma_multiply(0.8));
     w.hovered.fg_stroke = Stroke::new(1.0_f32, BONE);
 
-    w.active.bg_fill = BLUE.gamma_multiply(0.45);
-    w.active.weak_bg_fill = BLUE.gamma_multiply(0.45);
+    w.active.bg_fill = BLUE.gamma_multiply(0.5);
+    w.active.weak_bg_fill = BLUE.gamma_multiply(0.5);
     w.active.bg_stroke = Stroke::new(1.0_f32, BLUE);
     w.active.fg_stroke = Stroke::new(1.0_f32, BONE);
 
@@ -175,21 +197,21 @@ pub fn install(ctx: &egui::Context) {
     style.visuals = visuals;
 
     style.text_styles = [
-        (TextStyle::Small, mono(9.0)),
-        (TextStyle::Body, mono(11.0)),
-        (TextStyle::Button, mono(10.5)),
-        (TextStyle::Heading, mono(13.0)),
-        (TextStyle::Monospace, mono(11.0)),
+        (TextStyle::Small, mono(10.0)),
+        (TextStyle::Body, mono(12.0)),
+        (TextStyle::Button, mono(11.5)),
+        (TextStyle::Heading, mono(14.0)),
+        (TextStyle::Monospace, mono(12.0)),
     ]
     .into();
 
-    style.spacing.item_spacing = Vec2::new(4.0, 3.0);
-    style.spacing.button_padding = Vec2::new(4.0, 2.0);
-    style.spacing.interact_size = Vec2::new(18.0, 15.0);
-    style.spacing.slider_width = 96.0;
-    style.spacing.indent = 8.0;
-    style.spacing.window_margin = egui::Margin::same(6.0);
-    style.spacing.menu_margin = egui::Margin::same(4.0);
+    style.spacing.item_spacing = Vec2::new(5.0, 4.0);
+    style.spacing.button_padding = Vec2::new(6.0, 3.0);
+    style.spacing.interact_size = Vec2::new(20.0, 17.0);
+    style.spacing.slider_width = 110.0;
+    style.spacing.indent = 9.0;
+    style.spacing.window_margin = egui::Margin::same(7.0);
+    style.spacing.menu_margin = egui::Margin::same(5.0);
     style.animation_time = 0.06;
 
     ctx.set_style(style);

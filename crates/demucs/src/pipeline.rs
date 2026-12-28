@@ -532,10 +532,11 @@ mod tests {
         for (name, s) in STEM_NAMES.iter().zip(stems.as_slices()) {
             assert_eq!(s.len(), 2 * len, "{name} length");
 
-            // No sample-to-sample jump anywhere, including at the segment joins.
+            // No frame-to-frame jump anywhere, including at the segment joins.
+            // Samples are interleaved, so compare like with like (stride 2).
             let mut worst = 0.0f32;
-            for i in 1..s.len() {
-                let d = (s[i] - s[i - 1]).abs();
+            for i in 2..s.len() {
+                let d = (s[i] - s[i - 2]).abs();
                 if d > worst {
                     worst = d;
                 }

@@ -22,7 +22,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let mut channel = original.clone();
 
     ui.horizontal(|ui| {
-        theme::caption(ui, "device");
+        theme::section(ui, "device");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let kind = match &channel.kind {
                 ChannelKind::Synth(_) => "synth",
@@ -85,7 +85,7 @@ fn empty(ui: &mut egui::Ui, message: &str) {
 
 fn synth_ui(app: &mut App, ui: &mut egui::Ui, synth: &mut SynthSettings) {
     for index in 0..2 {
-        theme::caption(ui, &format!("osc {}", index + 1));
+        theme::section(ui, &format!("osc {}", index + 1));
         ui.horizontal(|ui| {
             ui.add_space(2.0);
             combo(
@@ -145,11 +145,11 @@ fn synth_ui(app: &mut App, ui: &mut egui::Ui, synth: &mut SynthSettings) {
     }
 
     theme::hrule(ui);
-    theme::caption(ui, "amp envelope");
+    theme::section(ui, "amp envelope");
     envelope_ui(ui, &mut synth.amp_env, "amp");
 
     theme::hrule(ui);
-    theme::caption(ui, "filter");
+    theme::section(ui, "filter");
     ui.horizontal(|ui| {
         ui.add_space(2.0);
         combo(
@@ -164,11 +164,11 @@ fn synth_ui(app: &mut App, ui: &mut egui::Ui, synth: &mut SynthSettings) {
     slider_row(ui, "reso", &mut synth.filter.resonance, 0.0..=1.0);
     slider_row(ui, "env amt", &mut synth.filter.env_amount, 0.0..=1.0);
 
-    theme::caption(ui, "filter envelope");
+    theme::section(ui, "filter envelope");
     envelope_ui(ui, &mut synth.filter_env, "flt");
 
     theme::hrule(ui);
-    theme::caption(ui, "voice");
+    theme::section(ui, "voice");
     ui.horizontal(|ui| {
         let mut poly = synth.polyphony as f32;
         let resp = widgets::labelled_drag(ui, "poly", &mut poly, 1.0..=32.0, 0.2, "");
@@ -203,7 +203,7 @@ fn synth_ui(app: &mut App, ui: &mut egui::Ui, synth: &mut SynthSettings) {
 /* ──────────────────────────── sampler ──────────────────────────── */
 
 fn sampler_ui(app: &mut App, ui: &mut egui::Ui, sampler: &mut SamplerSettings) {
-    theme::caption(ui, "sample");
+    theme::section(ui, "sample");
     let name = sampler
         .path
         .as_deref()
@@ -282,14 +282,14 @@ fn sampler_ui(app: &mut App, ui: &mut egui::Ui, sampler: &mut SamplerSettings) {
     });
 
     theme::hrule(ui);
-    theme::caption(ui, "amp envelope");
+    theme::section(ui, "amp envelope");
     envelope_ui(ui, &mut sampler.amp_env, "amp");
 }
 
 /* ───────────────────────────── drum ────────────────────────────── */
 
 fn drum_ui(ui: &mut egui::Ui, drum: &mut DrumSettings) {
-    theme::caption(ui, "drum");
+    theme::section(ui, "drum");
     ui.horizontal(|ui| {
         ui.add_space(2.0);
         combo(

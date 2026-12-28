@@ -38,10 +38,10 @@ pub struct PianoRollState {
 impl Default for PianoRollState {
     fn default() -> Self {
         Self {
-            px_per_beat: 54.0,
-            px_per_semitone: 11.0,
+            px_per_beat: 64.0,
+            px_per_semitone: 15.0,
             scroll_beat: 0.0,
-            low_pitch: 36,
+            low_pitch: 42,
             snap: 0.25,
             default_len: 0.5,
             drag: None,

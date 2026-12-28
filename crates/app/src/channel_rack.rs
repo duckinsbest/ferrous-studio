@@ -28,7 +28,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let count = app.engine.song().channels.len();
 
     ui.horizontal(|ui| {
-        theme::caption(ui, "channel rack");
+        theme::section(ui, "channel rack");
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add(
                 egui::Label::new(
