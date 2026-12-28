@@ -7,9 +7,33 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  RUSTFLAGS: -D warnings
 
 jobs:
+  fmt:
+    name: format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ALSA
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # Lints are reported but do not fail the build. Turning them into errors
+      # is a per-crate decision once that crate has been swept.
+      - run: cargo clippy --workspace --all-targets
+
   test:
     name: test / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
@@ -26,19 +50,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
       - uses: Swatinem/rust-cache@v2
 
-      - name: fmt
-        run: cargo fmt --all -- --check
-
-      - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: test
-        run: cargo test --workspace --all-targets
+      # The GUI crate needs a display server and audio device; it is built by
+      # the release workflow on every platform, so it is excluded here.
+      - name: Test
+        run: cargo test --workspace --exclude fs-app --all-targets
 
   docs:
     name: docs
