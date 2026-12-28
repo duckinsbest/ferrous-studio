@@ -1,0 +1,36 @@
+[package]
+name = "fs-catalog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Registers every built-in Ferrous Studio device into one plugin registry"
+
+[dependencies]
+fs-plugin-api = { path = "../plugin-api" }
+log.workspace = true
+
+fs-devices-synth = { path = "../devices-synth" }
+fs-devices-drums = { path = "../devices-drums" }
+fs-devices-extra = { path = "../devices-extra" }
+fs-devices-missing = { path = "../devices-missing" }
+
+fs-effects-dynamics = { path = "../effects-dynamics" }
+fs-effects-time = { path = "../effects-time" }
+fs-effects-mod = { path = "../effects-mod" }
+fs-effects-space = { path = "../effects-space" }
+fs-effects-dist = { path = "../effects-dist" }
+fs-effects-eq = { path = "../effects-eq" }
+fs-effects-mastering = { path = "../effects-mastering" }
+fs-effects-transient = { path = "../effects-transient" }
+fs-effects-vintage = { path = "../effects-vintage" }
+fs-effects-pitch = { path = "../effects-pitch" }
+
+fs-utility = { path = "../utility" }
+fs-vfx = { path = "../vfx" }
+fs-rack = { path = "../rack" }
+fs-perform = { path = "../perform" }
+fs-vocal = { path = "../vocal" }
+fs-editor = { path = "../editor" }
+fs-visual = { path = "../visual" }
+fs-visual-extra = { path = "../visual-extra" }
+fs-stems = { path = "../stems" }

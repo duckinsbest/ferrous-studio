@@ -191,12 +191,21 @@ mod tests {
 
             let bass = 0.30 * (2.0 * PI * 82.41 * t).sin();
             let pad_l = 0.10 * (2.0 * PI * 329.63 * t).sin() + 0.06 * (2.0 * PI * 392.0 * t).sin();
-            let pad_r = 0.10 * (2.0 * PI * 329.63 * t + 0.4).sin() + 0.06 * (2.0 * PI * 415.3 * t).sin();
+            let pad_r =
+                0.10 * (2.0 * PI * 329.63 * t + 0.4).sin() + 0.06 * (2.0 * PI * 415.3 * t).sin();
             let voice = 0.22 * (2.0 * PI * 220.0 * t).sin()
                 + 0.10 * (2.0 * PI * 440.0 * t).sin()
                 + 0.05 * (2.0 * PI * 660.0 * t).sin();
-            let kick = if i % (SR as usize / 2) == 0 { 0.55 } else { 0.0 };
-            let hat = if i % (SR as usize / 8) == 0 { 0.12 } else { 0.0 };
+            let kick = if i % (SR as usize / 2) == 0 {
+                0.55
+            } else {
+                0.0
+            };
+            let hat = if i % (SR as usize / 8) == 0 {
+                0.12
+            } else {
+                0.0
+            };
 
             l[i] = bass + pad_l + voice + kick + hat;
             r[i] = bass + pad_r + voice + kick + hat;
@@ -225,7 +234,11 @@ mod tests {
             })
             .sum();
         let rel = (err / energy(&mid).max(1e-30)).sqrt();
-        assert!(db(rel) < -40.0, "energy conservation failed: {:.1} dB", db(rel));
+        assert!(
+            db(rel) < -40.0,
+            "energy conservation failed: {:.1} dB",
+            db(rel)
+        );
         println!("[contract] energy conservation: {:.1} dB", db(rel));
     }
 

@@ -1381,6 +1381,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs-catalog"
+version = "0.1.0"
+dependencies = [
+ "fs-devices-drums",
+ "fs-devices-extra",
+ "fs-devices-missing",
+ "fs-devices-synth",
+ "fs-editor",
+ "fs-effects-dist",
+ "fs-effects-dynamics",
+ "fs-effects-eq",
+ "fs-effects-mastering",
+ "fs-effects-mod",
+ "fs-effects-pitch",
+ "fs-effects-space",
+ "fs-effects-time",
+ "fs-effects-transient",
+ "fs-effects-vintage",
+ "fs-perform",
+ "fs-plugin-api",
+ "fs-rack",
+ "fs-stems",
+ "fs-utility",
+ "fs-vfx",
+ "fs-visual",
+ "fs-visual-extra",
+ "fs-vocal",
+ "log",
+]
+
+[[package]]
 name = "fs-devices-drums"
 version = "0.1.0"
 dependencies = [
@@ -1544,8 +1575,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fs-rack"
+version = "0.1.0"
+dependencies = [
+ "fs-plugin-api",
+]
+
+[[package]]
 name = "fs-simd"
 version = "0.1.0"
+
+[[package]]
+name = "fs-stems"
+version = "0.1.0"
+dependencies = [
+ "fs-model",
+ "fs-plugin-api",
+]
 
 [[package]]
 name = "fs-tensor"

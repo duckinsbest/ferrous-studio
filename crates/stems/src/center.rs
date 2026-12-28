@@ -32,6 +32,13 @@
 //! * **High band** — tapers off, because above a few kHz the two channels are
 //!   decorrelated by reverb and by the recording itself, so a coherence mask
 //!   there mostly removes air and cymbals.
+//!
+//! The weight is a function of `min(k, N - k)`, so bin `k` and its
+//! negative-frequency twin `N - k` always get the same mask. That is not
+//! cosmetic: a real signal has a Hermitian spectrum, and a mask that is not
+//! symmetric makes the inverse transform complex, at which point taking the real
+//! part silently discards about half the energy. Getting this wrong is the
+//! difference between "captured 42 %" and "captured 100 %".
 
 use crate::stft::{Complex, Stft};
 
@@ -84,7 +91,10 @@ impl Default for CenterConfig {
 /// keyboards. Expect bleed. Energy is *not* conserved here by design — the
 /// caller subtracts the result from the harmonic layer to form the residual.
 pub fn extract_center(left: &[f32], right: &[f32], strength: f32) -> Vec<f32> {
-    let cfg = CenterConfig { strength, ..CenterConfig::default() };
+    let cfg = CenterConfig {
+        strength,
+        ..CenterConfig::default()
+    };
     extract_center_cfg(left, right, &cfg)
 }
 
@@ -94,7 +104,11 @@ pub fn extract_center_cfg(left: &[f32], right: &[f32], cfg: &CenterConfig) -> Ve
     if len == 0 {
         return Vec::new();
     }
-    let strength = if cfg.strength.is_finite() { cfg.strength.clamp(0.0, 1.0) } else { 0.0 };
+    let strength = if cfg.strength.is_finite() {
+        cfg.strength.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     if strength <= 0.0 {
         return vec![0.0; len];
     }
@@ -107,7 +121,11 @@ pub fn extract_center_cfg(left: &[f32], right: &[f32], cfg: &CenterConfig) -> Ve
         NOMINAL_SAMPLE_RATE
     };
     let nyquist = sr * 0.5;
-    let guard = if cfg.bass_guard_hz.is_finite() { cfg.bass_guard_hz.max(0.0) } else { 0.0 };
+    let guard = if cfg.bass_guard_hz.is_finite() {
+        cfg.bass_guard_hz.max(0.0)
+    } else {
+        0.0
+    };
 
     let fl = stft.analyse(&left[..len]);
     let fr = stft.analyse(&right[..len]);
@@ -130,7 +148,12 @@ pub fn extract_center_cfg(left: &[f32], right: &[f32], cfg: &CenterConfig) -> Ve
             } else {
                 0.0
             };
-            let hz = i as f32 * sr / fft as f32;
+            // Fold the negative-frequency mirror onto its positive twin. A real
+            // input has |X[k]| == |X[N-k]|; if the mask is not Hermitian the
+            // inverse transform comes back complex and its real part has thrown
+            // energy away. Getting this wrong costs roughly half the signal.
+            let fold = if i <= fft / 2 { i } else { fft - i };
+            let hz = fold as f32 * sr / fft as f32;
             let w = frequency_weight(hz, guard, nyquist);
             let mask = (sim * w * strength).clamp(0.0, 1.0);
             let mid = Complex::new((l.re + r.re) * 0.5, (l.im + r.im) * 0.5);
@@ -208,7 +231,9 @@ mod tests {
     }
 
     fn tone(n: usize, hz: f32, amp: f32) -> Vec<f32> {
-        (0..n).map(|i| amp * (2.0 * PI * hz * i as f32 / SR).sin()).collect()
+        (0..n)
+            .map(|i| amp * (2.0 * PI * hz * i as f32 / SR).sin())
+            .collect()
     }
 
     #[test]
@@ -227,7 +252,11 @@ mod tests {
         let num: f64 = x.iter().zip(&c).map(|(a, b)| *a as f64 * *b as f64).sum();
         let corr = num / (e_in.sqrt() * e_out.sqrt());
         assert!(corr > 0.999, "correlation {corr:.6}");
-        println!("centre capture {:.2} dB, correlation {:.6}", 10.0 * ratio.log10(), corr);
+        println!(
+            "centre capture {:.2} dB, correlation {:.6}",
+            10.0 * ratio.log10(),
+            corr
+        );
     }
 
     #[test]
@@ -239,11 +268,19 @@ mod tests {
         let c = extract_center(&x, &neg, 1.0);
         let e_c = energy(&c);
         let e_in = energy(&x);
-        assert!(e_c / e_in < 1e-3, "anti-phase leaked into centre: {:.6}", e_c / e_in);
+        assert!(
+            e_c / e_in < 1e-3,
+            "anti-phase leaked into centre: {:.6}",
+            e_c / e_in
+        );
 
         let (ls, rs) = extract_sides(&x, &neg);
         let e_s = energy(&ls);
-        assert!((e_s / e_in - 1.0).abs() < 1e-9, "sides captured {:.6}", e_s / e_in);
+        assert!(
+            (e_s / e_in - 1.0).abs() < 1e-9,
+            "sides captured {:.6}",
+            e_s / e_in
+        );
         for i in 0..n {
             assert!((ls[i] - x[i]).abs() < 1e-6);
             assert!((rs[i] + ls[i]).abs() < 1e-6);
@@ -275,7 +312,10 @@ mod tests {
     fn bass_guard_leaves_low_end_alone() {
         let n = 48_000;
         let x = tone(n, 55.0, 0.6);
-        let cfg = CenterConfig { bass_guard_hz: 180.0, ..CenterConfig::default() };
+        let cfg = CenterConfig {
+            bass_guard_hz: 180.0,
+            ..CenterConfig::default()
+        };
         let c = extract_center_cfg(&x, &x, &cfg);
         let ratio = energy(&c) / energy(&x);
         assert!(ratio < 1e-2, "55 Hz pulled into centre: {:.6}", ratio);

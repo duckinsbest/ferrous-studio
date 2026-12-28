@@ -351,7 +351,10 @@ mod tests {
             }
         }
         let ratio_db = 20.0 * (rms_out / rms_in).log10();
-        assert!(ratio_db.abs() < 0.05, "band sum magnitude error {ratio_db} dB");
+        assert!(
+            ratio_db.abs() < 0.05,
+            "band sum magnitude error {ratio_db} dB"
+        );
     }
 
     #[test]
@@ -501,7 +504,9 @@ mod tests {
                 processor.set_param(id, value);
             }
             for channel in 0..matrix::MATRIX_INPUTS {
-                let data: Vec<f32> = (0..256).map(|i| 0.1 * (i as f32 + channel as f32)).collect();
+                let data: Vec<f32> = (0..256)
+                    .map(|i| 0.1 * (i as f32 + channel as f32))
+                    .collect();
                 processor.set_input(channel, &data);
             }
             for _ in 0..188 {
@@ -516,4 +521,3 @@ mod tests {
         }
     }
 }
-

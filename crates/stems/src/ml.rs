@@ -146,7 +146,10 @@ pub fn separate_with_fallback(
             return (sep, "model");
         }
     }
-    (crate::separator::separate_stereo(left, right, sample_rate, opts), "dsp")
+    (
+        crate::separator::separate_stereo(left, right, sample_rate, opts),
+        "dsp",
+    )
 }
 
 /// True when `path` looks like an ONNX file we could hand to a backend.
@@ -195,13 +198,7 @@ mod tests {
     fn fallback_uses_dsp_when_no_model() {
         let n = 4_000;
         let x: Vec<f32> = (0..n).map(|i| (i as f32 * 0.03).sin() * 0.4).collect();
-        let (sep, who) = separate_with_fallback(
-            None,
-            &x,
-            &x,
-            48_000,
-            &SeparationOptions::fast(),
-        );
+        let (sep, who) = separate_with_fallback(None, &x, &x, 48_000, &SeparationOptions::fast());
         assert_eq!(who, "dsp");
         assert_eq!(sep.frames(), n);
         assert!(sep.is_finite());

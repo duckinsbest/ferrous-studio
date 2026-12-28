@@ -735,14 +735,24 @@ mod tests {
     fn model_separator_deinterleaves_and_reinterleaves() {
         // With a tiny custom config the graph still runs, which checks that the
         // adapter's plumbing (deinterleave -> tensor -> interleave) is sound.
-        let cfg = HtDemucsConfig::default();
+        let cfg = HtDemucsConfig {
+            channels: 8,
+            n_fft: 512,
+            hop: 128,
+            groups: 2,
+            transformer_layers: 1,
+            transformer_heads: 2,
+            transformer_dim: 32,
+            ffn_dim: 64,
+            ..HtDemucsConfig::default()
+        };
         let model = HtDemucs::new(cfg.clone()).unwrap();
         let w = crate::htdemucs::synthetic_weights(&cfg);
         let sep = ModelSeparator {
             model: &model,
             weights: &w,
         };
-        let frames = 2048usize;
+        let frames = 1024usize;
         let mut inter = Vec::with_capacity(2 * frames);
         for i in 0..frames {
             inter.push((i as f32 * 0.01).sin() * 0.2);

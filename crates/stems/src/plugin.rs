@@ -118,8 +118,16 @@ impl StemSeparatorPlugin {
     }
 
     /// Maps the quality parameter to DSP settings.
+    ///
+    /// Values outside `0..2` snap to the nearest end rather than falling through
+    /// to the default.
     pub fn quality_options(quality: f32) -> SeparationOptions {
-        match quality.round() as i32 {
+        let q = if quality.is_finite() {
+            quality.round().clamp(0.0, 2.0) as i32
+        } else {
+            1
+        };
+        match q {
             0 => SeparationOptions::fast(),
             2 => SeparationOptions::best(),
             _ => SeparationOptions::default(),
@@ -213,10 +221,18 @@ impl StemSeparatorProcessor {
         if self.written == 0 {
             return None;
         }
-        let sr = if self.sample_rate > 0.0 { self.sample_rate as u32 } else { 48_000 };
+        let sr = if self.sample_rate > 0.0 {
+            self.sample_rate as u32
+        } else {
+            48_000
+        };
         let opts = self.options();
-        let mut sep =
-            separate_stereo(&self.left[..self.written], &self.right[..self.written], sr, &opts);
+        let mut sep = separate_stereo(
+            &self.left[..self.written],
+            &self.right[..self.written],
+            sr,
+            &opts,
+        );
 
         if !self.stem_count_4 {
             // Two-stem mode: vocals / instrumental. Drums, bass and other fold
@@ -318,7 +334,12 @@ impl Processor for StemSeparatorProcessor {
 
     fn save_state(&self) -> Vec<u8> {
         let mut v = Vec::with_capacity(16);
-        for x in [self.get_param(sep_param::STEM_COUNT), self.bass_crossover, self.center_strength, self.quality] {
+        for x in [
+            self.get_param(sep_param::STEM_COUNT),
+            self.bass_crossover,
+            self.center_strength,
+            self.quality,
+        ] {
             v.extend_from_slice(&x.to_le_bytes());
         }
         v
@@ -496,8 +517,16 @@ impl StemPlayerProcessor {
         if !position_beats.is_finite() || position_beats < 0.0 {
             return None;
         }
-        let bpm = if bpm.is_finite() && bpm > 0.0 { bpm } else { 120.0 };
-        let rate = if self.stem_rate > 0 { self.stem_rate as f64 } else { 48_000.0 };
+        let bpm = if bpm.is_finite() && bpm > 0.0 {
+            bpm
+        } else {
+            120.0
+        };
+        let rate = if self.stem_rate > 0 {
+            self.stem_rate as f64
+        } else {
+            48_000.0
+        };
         let seconds = position_beats / bpm as f64 * 60.0;
         let frame = (seconds * rate).round();
         if frame < 0.0 {
@@ -679,7 +708,10 @@ mod tests {
                 l[i] = v + 0.1 * (2.0 * PI * 3000.0 * t).sin();
                 r[i] = v;
             }
-            let buf = AudioBuffer { left: &mut l, right: &mut r };
+            let buf = AudioBuffer {
+                left: &mut l,
+                right: &mut r,
+            };
             p.process(buf, &ctx(frames, -1.0, false));
         }
     }
@@ -708,40 +740,50 @@ mod tests {
         assert_eq!(sep.info().category, "Utility");
         assert_eq!(sep.info().version_string(), "0.1.0");
         assert_eq!(sep.info().params.len(), 4);
-        assert!(sep.info().param(sep_param::STEM_COUNT).unwrap().is_stepped());
+        assert!(sep
+            .info()
+            .param(sep_param::STEM_COUNT)
+            .unwrap()
+            .is_stepped());
 
         let pl = reg.find("studio.ferrous.stem_player").unwrap();
         assert_eq!(pl.info().name, "Stem Player");
         assert_eq!(pl.info().params.len(), 8);
-        assert_eq!(pl.info().param(player_param::GAIN).unwrap().name, "Vocals Gain");
-        assert_eq!(pl.info().param(player_param::MUTE + 3).unwrap().name, "Other Mute");
+        assert_eq!(
+            pl.info().param(player_param::GAIN).unwrap().name,
+            "Vocals Gain"
+        );
+        assert_eq!(
+            pl.info().param(player_param::MUTE + 3).unwrap().name,
+            "Other Mute"
+        );
     }
 
     #[test]
     fn separator_captures_and_separates() {
-        let plugin = StemSeparatorPlugin::new();
-        let mut p = plugin.create();
+        let mut p = StemSeparatorProcessor::new();
         p.prepare(SR, 512);
 
         // 0.5 s of audio.
-        drive_separator(&mut *p, 47, 512);
-        let sep = {
-            // Downcast is not available through the trait object; drive the
-            // concrete type instead.
-            let mut concrete = StemSeparatorProcessor::new();
-            concrete.prepare(SR, 512);
-            drive_separator(&mut concrete, 47, 512);
-            let progress_before = concrete.progress();
-            assert!(progress_before > 0.0 && progress_before < 1.0, "progress {progress_before}");
-            let s = concrete.separate().expect("separation");
-            assert_eq!(concrete.progress(), 1.0);
-            assert!(concrete.separation().is_some());
-            s
-        };
+        drive_separator(&mut p, 47, 512);
+        assert!((p.captured_seconds() - 47.0 * 512.0 / SR).abs() < 1e-3);
 
+        let progress_before = p.progress();
+        assert!(
+            progress_before > 0.0 && progress_before < 1.0,
+            "progress {progress_before}"
+        );
+
+        let sep = p.separate().expect("separation");
+        assert_eq!(p.progress(), 1.0);
+        assert!(p.separation().is_some());
         assert_eq!(sep.frames(), 47 * 512);
         assert!(sep.is_finite());
         assert!(sep.peak() > 0.0);
+
+        // A second call re-runs and returns the same shape.
+        let again = p.separate().expect("separation");
+        assert_eq!(again.frames(), sep.frames());
     }
 
     #[test]
@@ -760,7 +802,10 @@ mod tests {
                 l[i] = v;
                 r[i] = v;
             }
-            let buf = AudioBuffer { left: &mut l, right: &mut r };
+            let buf = AudioBuffer {
+                left: &mut l,
+                right: &mut r,
+            };
             p.process(buf, &ctx(512, -1.0, false));
         }
 
@@ -785,7 +830,10 @@ mod tests {
         p.prepare(SR, 64);
         let mut l = vec![0.25f32; 64];
         let mut r = vec![-0.25f32; 64];
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         p.process(buf, &ctx(64, 0.0, true));
         assert!(l.iter().all(|v| (*v - 0.25).abs() < 1e-9));
         assert!(r.iter().all(|v| (*v + 0.25).abs() < 1e-9));
@@ -797,7 +845,10 @@ mod tests {
         p.prepare(SR, 64);
         let mut l: Vec<f32> = Vec::new();
         let mut r: Vec<f32> = Vec::new();
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         p.process(buf, &ctx(0, 0.0, true));
         assert!(p.separate().is_none());
 
@@ -807,7 +858,10 @@ mod tests {
         for _ in 0..blocks {
             let mut l = vec![0.01f32; big];
             let mut r = vec![0.01f32; big];
-            let buf = AudioBuffer { left: &mut l, right: &mut r };
+            let buf = AudioBuffer {
+                left: &mut l,
+                right: &mut r,
+            };
             p.process(buf, &ctx(big, -1.0, false));
         }
         assert!(p.captured_seconds() <= MAX_CAPTURE_SECONDS + 0.01);
@@ -835,7 +889,10 @@ mod tests {
                         l[i] = 0.4 * (2.0 * PI * 60.0 * t).sin();
                         r[i] = 0.4 * (2.0 * PI * 60.0 * t).sin();
                     }
-                    let buf = AudioBuffer { left: &mut l, right: &mut r };
+                    let buf = AudioBuffer {
+                        left: &mut l,
+                        right: &mut r,
+                    };
                     proc.process(buf, &ctx(128, -1.0, false));
                     assert!(l.iter().all(|v| v.is_finite()), "{} produced NaN", p.name);
                 }
@@ -893,7 +950,10 @@ mod tests {
         // Nothing loaded: silence, no panic.
         let mut l = vec![1.0f32; 256];
         let mut r = vec![1.0f32; 256];
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         p.process(buf, &ctx(256, 0.0, true));
         assert!(l.iter().all(|v| *v == 0.0));
 
@@ -911,14 +971,20 @@ mod tests {
         // position 0 beat, 120 bpm -> frame 0.
         let mut l = vec![0.0f32; 64];
         let mut r = vec![0.0f32; 64];
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         p.process(buf, &ctx(64, 0.0, true));
         assert!((l[0] - 0.75).abs() < 1e-6, "got {}", l[0]);
 
         // 1 beat at 120 bpm = 0.5 s = 24000 frames, past the end -> silence.
         let mut l = vec![0.0f32; 64];
         let mut r = vec![0.0f32; 64];
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         p.process(buf, &ctx(64, 1.0, true));
         assert!(l.iter().all(|v| *v == 0.0));
     }
@@ -936,7 +1002,10 @@ mod tests {
         let render = |p: &mut StemPlayerProcessor| -> f32 {
             let mut l = vec![0.0f32; 8];
             let mut r = vec![0.0f32; 8];
-            let buf = AudioBuffer { left: &mut l, right: &mut r };
+            let buf = AudioBuffer {
+                left: &mut l,
+                right: &mut r,
+            };
             p.process(buf, &ctx(8, 0.0, true));
             l[0]
         };
@@ -963,7 +1032,10 @@ mod tests {
         for beats in [-1.0f64, 0.0] {
             let mut l = vec![9.0f32; 32];
             let mut r = vec![9.0f32; 32];
-            let buf = AudioBuffer { left: &mut l, right: &mut r };
+            let buf = AudioBuffer {
+                left: &mut l,
+                right: &mut r,
+            };
             p.process(buf, &ctx(32, beats, false));
             assert!(l.iter().all(|v| *v == 0.0), "beats {beats}");
         }
@@ -984,7 +1056,10 @@ mod tests {
 
                 let mut l = vec![0.0f32; 128];
                 let mut r = vec![0.0f32; 128];
-                let buf = AudioBuffer { left: &mut l, right: &mut r };
+                let buf = AudioBuffer {
+                    left: &mut l,
+                    right: &mut r,
+                };
                 proc.process(buf, &ctx(128, 0.0, true));
                 assert!(l.iter().all(|v| v.is_finite()));
             }
@@ -997,7 +1072,10 @@ mod tests {
         p.prepare(SR, 64);
         let mut l: Vec<f32> = Vec::new();
         let mut r: Vec<f32> = Vec::new();
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         p.process(buf, &ctx(0, 0.0, true));
         assert!(l.is_empty());
     }
@@ -1046,7 +1124,10 @@ mod tests {
 
         let mut l = vec![0.0f32; 512];
         let mut r = vec![0.0f32; 512];
-        let buf = AudioBuffer { left: &mut l, right: &mut r };
+        let buf = AudioBuffer {
+            left: &mut l,
+            right: &mut r,
+        };
         player.process(buf, &ctx(512, 0.0, true));
         assert!(l.iter().all(|v| v.is_finite()));
         assert!(l.iter().any(|v| v.abs() > 1e-6), "player produced silence");

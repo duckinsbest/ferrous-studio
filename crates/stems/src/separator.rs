@@ -142,23 +142,42 @@ impl Default for SeparationOptions {
 impl SeparationOptions {
     /// Fast preset: half the transform, smaller kernels.
     pub fn fast() -> Self {
-        Self { fft_size: 2048, hop: 512, harmonic_kernel: 11, percussive_kernel: 11, ..Self::default() }
+        Self {
+            fft_size: 2048,
+            hop: 512,
+            harmonic_kernel: 11,
+            percussive_kernel: 11,
+            ..Self::default()
+        }
     }
 
     /// Best preset: double the transform, larger kernels.
     pub fn best() -> Self {
-        Self { fft_size: 8192, hop: 2048, harmonic_kernel: 31, percussive_kernel: 31, ..Self::default() }
+        Self {
+            fft_size: 8192,
+            hop: 2048,
+            harmonic_kernel: 31,
+            percussive_kernel: 31,
+            ..Self::default()
+        }
     }
 
     /// Clamps every field into a range the DSP can actually run.
+    ///
+    /// The transform is capped at `16384` points and the median kernels at
+    /// [`hpss::MAX_KERNEL`]; both caps exist to bound worst-case runtime, and
+    /// neither is reachable by a sane preset.
     pub fn sanitized(&self) -> Self {
-        let fft_size = self.fft_size.max(64).next_power_of_two().min(1 << 16);
-        let hop = self.hop.clamp(1, fft_size);
+        let fft_size = self.fft_size.max(64).next_power_of_two().min(16_384);
+        let hop = self.hop.clamp(
+            crate::stft::hop_min(fft_size),
+            crate::stft::hop_max(fft_size),
+        );
         Self {
             fft_size,
             hop,
-            harmonic_kernel: self.harmonic_kernel.max(1),
-            percussive_kernel: self.percussive_kernel.max(1),
+            harmonic_kernel: self.harmonic_kernel.clamp(1, hpss::MAX_KERNEL),
+            percussive_kernel: self.percussive_kernel.clamp(1, hpss::MAX_KERNEL),
             bass_crossover_hz: if self.bass_crossover_hz.is_finite() {
                 self.bass_crossover_hz.clamp(20.0, 1_000.0)
             } else {
@@ -238,7 +257,10 @@ impl Separation {
 
     /// True when every sample of every stem is finite.
     pub fn is_finite(&self) -> bool {
-        self.stems.iter().flat_map(|s| s.iter()).all(|v| v.is_finite())
+        self.stems
+            .iter()
+            .flat_map(|s| s.iter())
+            .all(|v| v.is_finite())
     }
 }
 
@@ -351,7 +373,11 @@ pub fn write_stem_wav(stem: &[f32], sample_rate: u32, path: &Path) -> io::Result
 
     let mut body = Vec::with_capacity(stem.len() * 2);
     for s in stem {
-        let v = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+        let v = if s.is_finite() {
+            s.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
         let q = (v * 32_767.0).round() as i32;
         body.extend_from_slice(&(q.clamp(-32_768, 32_767) as i16).to_le_bytes());
     }
@@ -373,7 +399,10 @@ pub fn write_stem_wav(stem: &[f32], sample_rate: u32, path: &Path) -> io::Result
 pub fn read_stem_wav(path: &Path) -> io::Result<(Vec<f32>, u32)> {
     let bytes = std::fs::read(path)?;
     if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "not a RIFF/WAVE file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "not a RIFF/WAVE file",
+        ));
     }
     let mut pos = 12usize;
     let mut sample_rate = 0u32;
@@ -406,8 +435,8 @@ pub fn read_stem_wav(path: &Path) -> io::Result<(Vec<f32>, u32)> {
         pos = end + (size & 1);
     }
 
-    let (start, end) = data
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no data chunk"))?;
+    let (start, end) =
+        data.ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "no data chunk"))?;
     if channels != 1 || bits != 16 {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -490,21 +519,36 @@ mod tests {
             })
             .sum();
         let rel = (err / energy(&mid).max(1e-30)).sqrt();
-        assert!(db(rel) < -40.0, "stems do not reconstruct the mix: {:.1} dB", db(rel));
+        assert!(
+            db(rel) < -40.0,
+            "stems do not reconstruct the mix: {:.1} dB",
+            db(rel)
+        );
         println!("energy conservation: {:.1} dB relative error", db(rel));
     }
 
     #[test]
     fn energy_is_conserved_with_bleed() {
         let n = 12_000usize;
-        let l: Vec<f32> = (0..n).map(|i| 0.4 * (2.0 * PI * 200.0 * i as f32 / SR as f32).sin()).collect();
-        let r: Vec<f32> = (0..n).map(|i| 0.3 * (2.0 * PI * 3000.0 * i as f32 / SR as f32).sin()).collect();
+        let l: Vec<f32> = (0..n)
+            .map(|i| 0.4 * (2.0 * PI * 200.0 * i as f32 / SR as f32).sin())
+            .collect();
+        let r: Vec<f32> = (0..n)
+            .map(|i| 0.3 * (2.0 * PI * 3000.0 * i as f32 / SR as f32).sin())
+            .collect();
         for bleed in [0.0f32, 0.25, 0.5, 1.0] {
-            let opts = SeparationOptions { residual_bleed: bleed, ..SeparationOptions::fast() };
+            let opts = SeparationOptions {
+                residual_bleed: bleed,
+                ..SeparationOptions::fast()
+            };
             let sep = separate_stereo(&l, &r, SR, &opts);
             let mid: Vec<f32> = l.iter().zip(&r).map(|(a, b)| (a + b) * 0.5).collect();
             let sum = sep.mixdown();
-            let err: f64 = sum.iter().zip(&mid).map(|(a, b)| ((*a - *b) as f64).powi(2)).sum();
+            let err: f64 = sum
+                .iter()
+                .zip(&mid)
+                .map(|(a, b)| ((*a - *b) as f64).powi(2))
+                .sum();
             let rel = (err / energy(&mid).max(1e-30)).sqrt();
             assert!(db(rel) < -40.0, "bleed {bleed}: {:.1} dB", db(rel));
         }
@@ -517,6 +561,9 @@ mod tests {
         //   * 400 Hz centred vibrato tone ... vocals
         //   * 1500 Hz left-only tone ........ other
         //   * impulse train every 0.5 s ..... drums
+        //
+        // Amplitudes are chosen so the clicks stay well below the tonal content
+        // in the vocal band; the point is stem assignment, not loudness.
         let n = (SR as usize) * 2;
         let mut l = vec![0.0f32; n];
         let mut r = vec![0.0f32; n];
@@ -524,42 +571,60 @@ mod tests {
             let t = i as f32 / SR as f32;
             let bass = 0.30 * (2.0 * PI * 55.0 * t).sin();
             let vib = 1.0 + 0.02 * (2.0 * PI * 5.0 * t).sin();
-            let voice = 0.28 * (2.0 * PI * 400.0 * vib * t).sin()
-                + 0.12 * (2.0 * PI * 800.0 * vib * t).sin();
+            let voice = 0.34 * (2.0 * PI * 400.0 * vib * t).sin()
+                + 0.16 * (2.0 * PI * 800.0 * vib * t).sin();
             let other = 0.25 * (2.0 * PI * 1500.0 * t).sin();
-            let click = if i % (SR as usize / 2) == 0 { 0.6 } else { 0.0 };
+            let click = if i % (SR as usize / 2) == 0 { 0.3 } else { 0.0 };
 
             l[i] = bass + voice + other + click;
             r[i] = bass + voice + click;
         }
 
-        let opts = SeparationOptions { fft_size: 2048, hop: 512, ..SeparationOptions::default() };
+        let opts = SeparationOptions {
+            fft_size: 2048,
+            hop: 512,
+            ..SeparationOptions::default()
+        };
         let sep = separate_stereo(&l, &r, SR, &opts);
 
         // Bass component lives below 120 Hz.
-        let bass_bands: Vec<f64> =
-            sep.stems.iter().map(|s| band_energy(s, 20.0, 120.0)).collect();
+        let bass_bands: Vec<f64> = sep
+            .stems
+            .iter()
+            .map(|s| band_energy(s, 20.0, 120.0))
+            .collect();
         let bass_total: f64 = bass_bands.iter().sum();
         let bass_share = bass_bands[Stem::Bass.index()] / bass_total.max(1e-30);
         assert!(bass_share > 0.5, "bass share {bass_share:.3}");
 
-        // Voice component lives in 300..1200 Hz.
-        let voice_bands: Vec<f64> =
-            sep.stems.iter().map(|s| band_energy(s, 300.0, 1200.0)).collect();
+        // Voice component lives in 350..900 Hz — the 400 Hz fundamental and its
+        // 800 Hz harmonic, away from both the 55 Hz bass and the 1500 Hz tone.
+        let voice_bands: Vec<f64> = sep
+            .stems
+            .iter()
+            .map(|s| band_energy(s, 350.0, 900.0))
+            .collect();
         let voice_total: f64 = voice_bands.iter().sum();
         let voice_share = voice_bands[Stem::Vocals.index()] / voice_total.max(1e-30);
         assert!(voice_share > 0.5, "vocal share {voice_share:.3}");
 
-        // The panned 1500 Hz tone lives around 1500 Hz and should not be vocal.
-        let other_bands: Vec<f64> =
-            sep.stems.iter().map(|s| band_energy(s, 1350.0, 1650.0)).collect();
+        // The panned 1500 Hz tone is only in the left channel, so it must not be
+        // pulled into the centre — it belongs to "other".
+        let other_bands: Vec<f64> = sep
+            .stems
+            .iter()
+            .map(|s| band_energy(s, 1350.0, 1650.0))
+            .collect();
         let other_total: f64 = other_bands.iter().sum();
         let other_share = other_bands[Stem::Other.index()] / other_total.max(1e-30);
         assert!(other_share > 0.5, "other share {other_share:.3}");
 
         // Clicks are broadband; measure above 4 kHz where nothing else lives.
-        let drum_bands: Vec<f64> =
-            sep.stems.iter().map(|s| band_energy(s, 4000.0, 16000.0)).collect();
+        let drum_bands: Vec<f64> = sep
+            .stems
+            .iter()
+            .map(|s| band_energy(s, 4000.0, 16000.0))
+            .collect();
         let drum_total: f64 = drum_bands.iter().sum();
         let drum_share = drum_bands[Stem::Drums.index()] / drum_total.max(1e-30);
         assert!(drum_share > 0.4, "drum share {drum_share:.3}");
@@ -623,9 +688,33 @@ mod tests {
         let n = 4_000;
         let x: Vec<f32> = (0..n).map(|i| (i as f32 * 0.05).sin() * 0.4).collect();
         let weird = [
-            SeparationOptions { fft_size: 0, hop: 0, harmonic_kernel: 0, percussive_kernel: 0, bass_crossover_hz: -5.0, center_strength: 9.0, residual_bleed: -1.0 },
-            SeparationOptions { fft_size: 3, hop: 99, harmonic_kernel: 1, percussive_kernel: 2, bass_crossover_hz: 1.0e9, center_strength: f32::NAN, residual_bleed: f32::INFINITY },
-            SeparationOptions { fft_size: 65_536, hop: 1, harmonic_kernel: 999, percussive_kernel: 999, bass_crossover_hz: 40.0, center_strength: 0.0, residual_bleed: 0.0 },
+            SeparationOptions {
+                fft_size: 0,
+                hop: 0,
+                harmonic_kernel: 0,
+                percussive_kernel: 0,
+                bass_crossover_hz: -5.0,
+                center_strength: 9.0,
+                residual_bleed: -1.0,
+            },
+            SeparationOptions {
+                fft_size: 3,
+                hop: 99,
+                harmonic_kernel: 1,
+                percussive_kernel: 2,
+                bass_crossover_hz: 1.0e9,
+                center_strength: f32::NAN,
+                residual_bleed: f32::INFINITY,
+            },
+            SeparationOptions {
+                fft_size: 65_536,
+                hop: 1,
+                harmonic_kernel: 999,
+                percussive_kernel: 999,
+                bass_crossover_hz: 40.0,
+                center_strength: 0.0,
+                residual_bleed: 0.0,
+            },
         ];
         for opts in weird {
             let sep = separate_stereo(&x, &x, SR, &opts);

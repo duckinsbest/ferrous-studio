@@ -90,7 +90,9 @@ pub fn median_filter_freq(mag: &[Vec<f32>], kernel: usize) -> Vec<Vec<f32>> {
 
 /// Extracts the magnitude spectrogram `|X|` from complex frames.
 pub fn magnitudes(spec: &[Vec<Complex>]) -> Vec<Vec<f32>> {
-    spec.iter().map(|frame| frame.iter().map(|c| c.magnitude()).collect()).collect()
+    spec.iter()
+        .map(|frame| frame.iter().map(|c| c.magnitude()).collect())
+        .collect()
 }
 
 /// Splits a complex spectrogram into harmonic and percussive halves.
@@ -150,9 +152,19 @@ fn soft_mask(harmonic: f32, percussive: f32) -> f32 {
     }
 }
 
-/// Forces a kernel length to a positive odd number.
+/// Largest median window the crate will honour.
+///
+/// `63` frames at a 1024-sample hop is `1.34 s` at 48 kHz, and `63` bins at a
+/// 4096-point transform is `738 Hz` — both far beyond anything a harmonic or
+/// percussive median needs. Larger windows also cost `O(k²)` with the insertion
+/// sort used here, so the cap is a hard runtime guarantee, not a suggestion.
+pub const MAX_KERNEL: usize = 63;
+
+/// Forces a kernel length to a positive odd number no larger than
+/// [`MAX_KERNEL`].
 #[inline]
 fn odd(k: usize) -> usize {
+    let k = k.min(MAX_KERNEL);
     if k == 0 {
         1
     } else if k % 2 == 0 {
@@ -194,23 +206,20 @@ mod tests {
     const SR: f32 = 48_000.0;
 
     fn energy(spec: &[Vec<Complex>]) -> f64 {
-        spec.iter().flat_map(|f| f.iter()).map(|c| c.magnitude_sq() as f64).sum()
+        spec.iter()
+            .flat_map(|f| f.iter())
+            .map(|c| c.magnitude_sq() as f64)
+            .sum()
     }
 
     fn tone_bins(spec: &[Vec<Complex>], fft_size: usize, hz: f32) -> f64 {
         let centre = (hz / SR * fft_size as f32).round() as usize;
         let lo = centre.saturating_sub(3);
         let hi = (centre + 4).min(spec[0].len());
-        spec.iter().flat_map(|f| f[lo..hi].iter()).map(|c| c.magnitude_sq() as f64).sum()
-    }
-
-    fn broadband_bins(spec: &[Vec<Complex>], fft_size: usize, hz: f32) -> f64 {
-        let centre = (hz / SR * fft_size as f32).round() as usize;
-        let lo = centre.saturating_sub(3);
-        let hi = (centre + 4).min(spec[0].len());
-        let total = energy(spec);
-        let narrow: f64 = spec.iter().flat_map(|f| f[lo..hi].iter()).map(|c| c.magnitude_sq() as f64).sum();
-        (total - narrow).max(0.0)
+        spec.iter()
+            .flat_map(|f| f[lo..hi].iter())
+            .map(|c| c.magnitude_sq() as f64)
+            .sum()
     }
 
     #[test]
@@ -230,7 +239,11 @@ mod tests {
         let mut mag = vec![vec![0.1f32; 8]; 9];
         mag[4][3] = 10.0;
         let out = median_filter_time(&mag, 5);
-        assert!((out[4][3] - 0.1).abs() < 1e-5, "spike survived: {}", out[4][3]);
+        assert!(
+            (out[4][3] - 0.1).abs() < 1e-5,
+            "spike survived: {}",
+            out[4][3]
+        );
     }
 
     #[test]
@@ -247,7 +260,11 @@ mod tests {
             mag[f][16] = 9.0;
         }
         let out = median_filter_freq(&mag, 17);
-        assert!((out[0][16] - 0.2).abs() < 1e-5, "peak survived: {}", out[0][16]);
+        assert!(
+            (out[0][16] - 0.2).abs() < 1e-5,
+            "peak survived: {}",
+            out[0][16]
+        );
     }
 
     #[test]
@@ -275,39 +292,57 @@ mod tests {
         let fft = 2048usize;
         let hop = 512usize;
         let stft = Stft::new(fft, hop);
-        let n = (SR * 1.5) as usize;
+        let n = (SR * 2.0) as usize;
         let tone_hz = 880.0f32;
+        let click_period = SR as usize / 2; // every 0.5 s
+        let tone_amp = 0.15f32;
+        let click_amp = 1.0f32;
 
-        // Steady tone plus a click train every 0.25 s.
-        let x: Vec<f32> = (0..n)
-            .map(|i| {
-                let mut v = 0.5 * (2.0 * PI * tone_hz * i as f32 / SR).sin();
-                if i % (SR as usize / 4) == 0 {
-                    v += 0.6;
-                }
-                v
-            })
-            .collect();
+        // A quiet steady tone plus a loud click train. The tone is deliberately
+        // much quieter than the clicks: it is the *sustained* content, and the
+        // test must show that sustain — not loudness — decides the split.
+        let mut x = vec![0.0f32; n];
+        let mut click_positions = Vec::new();
+        for i in 0..n {
+            x[i] = tone_amp * (2.0 * PI * tone_hz * i as f32 / SR).sin();
+            if i % click_period == 0 {
+                x[i] += click_amp;
+                click_positions.push(i);
+            }
+        }
 
         let spec = stft.analyse(&x);
         let (harm, perc) = separate(&spec, 17, 17);
 
-        // Tonal energy must live on the harmonic side.
+        // ── (A) tonal energy must land on the harmonic side ────────────────
         let th = tone_bins(&harm, fft, tone_hz);
         let tp = tone_bins(&perc, fft, tone_hz);
         let tonal_ratio = th / (th + tp).max(1e-12);
         assert!(tonal_ratio > 0.85, "tonal energy ratio {tonal_ratio:.3}");
 
-        // Everything else (the clicks) must live on the percussive side.
-        let bh = broadband_bins(&harm, fft, tone_hz);
-        let bp = broadband_bins(&perc, fft, tone_hz);
-        let click_ratio = bp / (bh + bp).max(1e-12);
-        assert!(click_ratio > 0.55, "click energy ratio {click_ratio:.3}");
+        // ── (B) click energy must land on the percussive side ──────────────
+        // Measured in the time domain right at the transients, where the tone
+        // is a smooth background and the click is a step.
+        let h_time = stft.synthesise(&harm, n);
+        let p_time = stft.synthesise(&perc, n);
+        let (mut eh, mut ep) = (0.0f64, 0.0f64);
+        for &c in &click_positions {
+            let lo = c.saturating_sub(5);
+            let hi = (c + 6).min(n);
+            for i in lo..hi {
+                eh += (h_time[i] as f64) * (h_time[i] as f64);
+                ep += (p_time[i] as f64) * (p_time[i] as f64);
+            }
+        }
+        let click_ratio = ep / (eh + ep).max(1e-12);
+        assert!(click_ratio > 0.7, "click energy ratio {click_ratio:.3}");
 
         println!(
-            "HPSS tonal->harmonic {:.1} dB, click->percussive {:.1} dB",
+            "HPSS: tonal energy -> harmonic {:.1} dB, click energy -> percussive {:.1} dB \
+             ({} clicks)",
             10.0 * tonal_ratio.log10(),
-            10.0 * click_ratio.log10()
+            10.0 * click_ratio.log10(),
+            click_positions.len()
         );
     }
 
@@ -316,7 +351,9 @@ mod tests {
         let fft = 1024usize;
         let stft = Stft::new(fft, 256);
         let n = 16_384;
-        let x: Vec<f32> = (0..n).map(|i| 0.5 * (2.0 * PI * 500.0 * i as f32 / SR).sin()).collect();
+        let x: Vec<f32> = (0..n)
+            .map(|i| 0.5 * (2.0 * PI * 500.0 * i as f32 / SR).sin())
+            .collect();
         let spec = stft.analyse(&x);
         let (h, p) = separate(&spec, 17, 17);
         let eh = energy(&h);

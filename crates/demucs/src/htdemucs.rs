@@ -909,6 +909,27 @@ mod tests {
         HtDemucs::new(HtDemucsConfig::default()).expect("default config")
     }
 
+    /// Same topology, tiny widths: exercises every code path in milliseconds so
+    /// the edge-case tests do not pay for the real channel counts. The one test
+    /// that must use the released topology (`forward_produces_finite_stems...`)
+    /// builds `HtDemucsConfig::default()` directly.
+    fn small_config() -> HtDemucsConfig {
+        HtDemucsConfig {
+            channels: 8,
+            growth: 2,
+            depth: 5,
+            spec_depth: 4,
+            n_fft: 512,
+            hop: 128,
+            groups: 2,
+            transformer_layers: 2,
+            transformer_heads: 2,
+            transformer_dim: 32,
+            ffn_dim: 64,
+            ..HtDemucsConfig::default()
+        }
+    }
+
     #[test]
     fn default_config_matches_released_topology() {
         let c = HtDemucsConfig::default();
@@ -998,9 +1019,10 @@ mod tests {
 
     #[test]
     fn forward_accepts_unbatched_input() {
-        let m = model();
-        let w = synthetic_weights(&HtDemucsConfig::default());
-        let t = 2048usize;
+        let cfg = small_config();
+        let m = HtDemucs::new(cfg.clone()).unwrap();
+        let w = synthetic_weights(&cfg);
+        let t = 1024usize;
         let x = Tensor {
             data: vec![0.1; 2 * t],
             shape: vec![2, t],
@@ -1011,10 +1033,11 @@ mod tests {
 
     #[test]
     fn forward_length_is_preserved_for_unaligned_input() {
-        let m = model();
-        let w = synthetic_weights(&HtDemucsConfig::default());
-        // Not a multiple of 1024: the model pads internally and crops back.
-        let t = 3000usize;
+        let cfg = small_config();
+        let m = HtDemucs::new(cfg.clone()).unwrap();
+        let w = synthetic_weights(&cfg);
+        // Not a multiple of the alignment: the model pads internally and crops back.
+        let t = 1500usize;
         let x = Tensor {
             data: vec![0.01; 2 * t],
             shape: vec![1, 2, t],
@@ -1065,27 +1088,28 @@ mod tests {
 
     #[test]
     fn missing_weight_is_an_error_not_a_panic() {
-        let m = model();
-        let mut w = synthetic_weights(&HtDemucsConfig::default());
-        w = Weights::from_tensors(
-            w.names()
+        let cfg = small_config();
+        let m = HtDemucs::new(cfg.clone()).unwrap();
+        let w0 = synthetic_weights(&cfg);
+        let w = Weights::from_tensors(
+            w0.names()
                 .into_iter()
-                .filter(|n| *n != "channel_attn.2.t_self_attn.in_proj_weight")
-                .map(|n| (n.to_string(), w.get(n).unwrap().clone()))
+                .filter(|n| *n != "channel_attn.1.t_self_attn.in_proj_weight")
+                .map(|n| (n.to_string(), w0.get(n).unwrap().clone()))
                 .collect::<Vec<_>>(),
         );
         let err = m
             .forward(
                 &Tensor {
-                    data: vec![0.0; 2 * 2048],
-                    shape: vec![1, 2, 2048],
+                    data: vec![0.0; 2 * 1024],
+                    shape: vec![1, 2, 1024],
                 },
                 &w,
             )
             .unwrap_err();
         assert_eq!(
             err,
-            ModelError::MissingWeight("channel_attn.2.t_self_attn.in_proj_weight".into())
+            ModelError::MissingWeight("channel_attn.1.t_self_attn.in_proj_weight".into())
         );
         assert!(m.validate_shapes(&w).is_err());
     }

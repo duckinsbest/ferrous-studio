@@ -9,7 +9,6 @@ use crate::{theme, widgets};
 /// Width of a channel strip, in points.
 const STRIP_W: f32 = 88.0;
 /// Height of a fader, in points.
-const FADER_H: f32 = 148.0;
 
 /// Mixer-local state.
 pub struct MixerUi {
@@ -41,6 +40,7 @@ struct StripParams<'a> {
     sends: Option<(&'a mut f32, &'a mut f32)>,
     effects: &'a mut Vec<Effect>,
     peak: f32,
+    fader_h: f32,
 }
 
 /// Draws the mixer.
@@ -58,7 +58,9 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
     // The scroll viewport only needs to be as tall as a strip, so its
     // horizontal scrollbar sits right under the faders.
-    let height = (FADER_H + 214.0).min(ui.available_height() - 2.0);
+    // strips stretch to the panel height instead of leaving dead space
+    let fader_h = (ui.available_height() - 250.0).clamp(148.0, 560.0);
+    let height = (fader_h + 214.0).min(ui.available_height() - 2.0);
     ui.horizontal_top(|ui| {
         let master_w = (STRIP_W + 6.0) * 3.0 + 10.0;
         let scroll_w = (ui.available_width() - master_w).max(160.0);
@@ -100,6 +102,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                                         sends: Some((&mut send_split.0[0], &mut send_split.1[0])),
                                         effects,
                                         peak,
+                                        fader_h,
                                     },
                                 );
                                 if out.changed {
@@ -128,6 +131,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     sends: None,
                     effects: &mut aux[a],
                     peak: 0.0,
+                    fader_h,
                 },
             );
             let _ = out;
@@ -146,6 +150,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 solo: None,
                 sends: None,
                 effects: &mut master_effects,
+                fader_h,
                 peak: master_peak,
             },
         );
@@ -220,7 +225,7 @@ fn strip(ui: &mut Ui, p: StripParams<'_>) -> StripOut {
             // Meter + fader.
             ui.horizontal(|ui| {
                 let (meter_rect, _) =
-                    ui.allocate_exact_size(Vec2::new(7.0, FADER_H), Sense::hover());
+                    ui.allocate_exact_size(Vec2::new(7.0, p.fader_h), Sense::hover());
                 widgets::paint_meter(ui.painter(), meter_rect, p.peak, false);
                 match p.gain.as_deref_mut() {
                     Some(gain) => {
@@ -229,7 +234,7 @@ fn strip(ui: &mut Ui, p: StripParams<'_>) -> StripOut {
                             gain,
                             0.0,
                             1.5,
-                            Vec2::new(STRIP_W - 24.0, FADER_H),
+                            Vec2::new(STRIP_W - 24.0, p.fader_h),
                             p.color,
                         );
                         if resp.changed() {
@@ -238,7 +243,7 @@ fn strip(ui: &mut Ui, p: StripParams<'_>) -> StripOut {
                     }
                     None => {
                         let (r, _) = ui.allocate_exact_size(
-                            Vec2::new(STRIP_W - 24.0, FADER_H),
+                            Vec2::new(STRIP_W - 24.0, p.fader_h),
                             Sense::hover(),
                         );
                         ui.painter()

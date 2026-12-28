@@ -4,8 +4,12 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 
-[workspace]
-
 [dependencies]
 fs-model = { path = "../model" }
 fs-plugin-api = { path = "../plugin-api" }
+
+# The median filters dominate runtime; an unoptimised test build takes minutes
+# where an optimised one takes seconds. Debug assertions and overflow checks
+# stay on.
+[profile.test]
+opt-level = 2

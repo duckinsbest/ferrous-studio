@@ -11,6 +11,10 @@
 //! `synthesise(analyse(x))` is aligned with `x` sample-for-sample and has **zero**
 //! reported latency.
 //!
+//! The frame count is `ceil(len / hop) + ceil(fft_size / hop)`, which is the
+//! smallest number that gives every output sample the full `fft_size / hop`
+//! overlapping windows COLA needs — including a one-sample input.
+//!
 //! # Reconstruction accuracy
 //!
 //! The window is applied twice (analysis and synthesis) and the overlap-add is
@@ -18,6 +22,14 @@
 //! Hann window at `hop = fft_size / 4` in the steady state. The measured
 //! round-trip error for that configuration is below `-130 dB`, well inside the
 //! `-60 dB` the crate guarantees.
+//!
+//! # Overlap limit
+//!
+//! A Hann window has `w[0] = 0`, so at less than 50 % overlap the first sample
+//! of each frame is destroyed and the transform stops being invertible. `hop` is
+//! therefore clamped to `fft_size / 16 ..= fft_size / 2` on use. The lower bound
+//! is not cosmetic: `hop = 1` with a 64 k transform would need 64 000 frames for
+//! a one-second file, which is never what anyone means.
 
 use std::f32::consts::PI;
 use std::ops::{Add, AddAssign, Mul, Sub};
@@ -65,17 +77,26 @@ impl Complex {
 
     /// Builds a complex number from magnitude and phase.
     pub fn from_polar(magnitude: f32, phase: f32) -> Self {
-        Self { re: magnitude * phase.cos(), im: magnitude * phase.sin() }
+        Self {
+            re: magnitude * phase.cos(),
+            im: magnitude * phase.sin(),
+        }
     }
 
     /// Complex conjugate, `re - i·im`.
     pub fn conj(&self) -> Self {
-        Self { re: self.re, im: -self.im }
+        Self {
+            re: self.re,
+            im: -self.im,
+        }
     }
 
     /// Multiplies both parts by a real scalar.
     pub fn scale(&self, s: f32) -> Self {
-        Self { re: self.re * s, im: self.im * s }
+        Self {
+            re: self.re * s,
+            im: self.im * s,
+        }
     }
 
     /// True when both parts are finite.
@@ -87,14 +108,20 @@ impl Complex {
 impl Add for Complex {
     type Output = Complex;
     fn add(self, rhs: Complex) -> Complex {
-        Complex { re: self.re + rhs.re, im: self.im + rhs.im }
+        Complex {
+            re: self.re + rhs.re,
+            im: self.im + rhs.im,
+        }
     }
 }
 
 impl Sub for Complex {
     type Output = Complex;
     fn sub(self, rhs: Complex) -> Complex {
-        Complex { re: self.re - rhs.re, im: self.im - rhs.im }
+        Complex {
+            re: self.re - rhs.re,
+            im: self.im - rhs.im,
+        }
     }
 }
 
@@ -212,19 +239,23 @@ pub fn hann_window(n: usize) -> Vec<f32> {
 ///
 /// `fft_size` and `hop` are public so callers can build the struct literally,
 /// but both are normalised on use: `fft_size` is rounded up to a power of two
-/// (minimum 2) and `hop` is clamped to `1..=fft_size`. [`Stft::new`] performs
-/// the same normalisation eagerly.
+/// (minimum 2) and `hop` is clamped to `fft_size / 16 ..= fft_size / 2`.
+/// [`Stft::new`] performs the same normalisation eagerly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stft {
     /// Transform size in samples. Should be a power of two.
     pub fft_size: usize,
-    /// Advance between consecutive frames, in samples.
+    /// Advance between consecutive frames, in samples. Between `fft_size / 16`
+    /// and `fft_size / 2` after clamping.
     pub hop: usize,
 }
 
 impl Default for Stft {
     fn default() -> Self {
-        Self { fft_size: 4096, hop: 1024 }
+        Self {
+            fft_size: 4096,
+            hop: 1024,
+        }
     }
 }
 
@@ -232,7 +263,10 @@ impl Stft {
     /// Builds a configuration, rounding the transform size up to a power of two.
     pub fn new(fft_size: usize, hop: usize) -> Self {
         let n = fft_size.max(2).next_power_of_two();
-        Self { fft_size: n, hop: hop.clamp(1, n) }
+        Self {
+            fft_size: n,
+            hop: hop.clamp(hop_min(n), hop_max(n)),
+        }
     }
 
     /// Effective `(fft_size, hop)` after normalisation.
@@ -242,7 +276,7 @@ impl Stft {
         } else {
             self.fft_size.next_power_of_two()
         };
-        (n, self.hop.clamp(1, n))
+        (n, self.hop.clamp(hop_min(n), hop_max(n)))
     }
 
     /// Number of frequency bins in one frame.
@@ -253,11 +287,10 @@ impl Stft {
     /// Number of frames [`Stft::analyse`] produces for `len` input samples.
     pub fn frame_count(&self, len: usize) -> usize {
         if len == 0 {
-            0
-        } else {
-            let (_, hop) = self.sizes();
-            div_ceil(len, hop) + 1
+            return 0;
         }
+        let (n, hop) = self.sizes();
+        div_ceil(len, hop) + div_ceil(n, hop)
     }
 
     /// Analysis: windowed frames, forward transformed.
@@ -357,12 +390,24 @@ pub(crate) fn div_ceil(a: usize, b: usize) -> usize {
     }
 }
 
+/// Smallest legal hop for a transform of size `n` (`n / 16`, at least 1).
+pub(crate) fn hop_min(n: usize) -> usize {
+    (n / 16).max(1)
+}
+
+/// Largest legal hop for a transform of size `n` (`n / 2`, at least 1).
+pub(crate) fn hop_max(n: usize) -> usize {
+    (n / 2).max(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn tone(n: usize, sr: f32, hz: f32, amp: f32) -> Vec<f32> {
-        (0..n).map(|i| amp * (2.0 * PI * hz * i as f32 / sr).sin()).collect()
+        (0..n)
+            .map(|i| amp * (2.0 * PI * hz * i as f32 / sr).sin())
+            .collect()
     }
 
     fn energy(x: &[f32]) -> f64 {
@@ -390,7 +435,9 @@ mod tests {
 
     #[test]
     fn fft_matches_dft() {
-        let x: Vec<f32> = (0..8).map(|i| (i as f32 * 0.7).sin() + 0.3 * i as f32).collect();
+        let x: Vec<f32> = (0..8)
+            .map(|i| (i as f32 * 0.7).sin() + 0.3 * i as f32)
+            .collect();
         let mut buf = vec![Complex::ZERO; 8];
         for (i, v) in x.iter().enumerate() {
             buf[i].re = *v;
@@ -413,8 +460,9 @@ mod tests {
     #[test]
     fn fft_inverse_roundtrip() {
         let n = 1024;
-        let mut buf: Vec<Complex> =
-            (0..n).map(|i| Complex::new((i as f32 * 0.13).sin(), (i as f32 * 0.07).cos())).collect();
+        let mut buf: Vec<Complex> = (0..n)
+            .map(|i| Complex::new((i as f32 * 0.13).sin(), (i as f32 * 0.07).cos()))
+            .collect();
         let orig = buf.clone();
         fft_in_place(&mut buf, false);
         fft_in_place(&mut buf, true);
@@ -428,7 +476,11 @@ mod tests {
             })
             .sum();
         let ref_e: f64 = orig.iter().map(|a| (a.magnitude_sq()) as f64).sum();
-        assert!(db((err / ref_e).sqrt()) < -120.0, "err {}", db((err / ref_e).sqrt()));
+        assert!(
+            db((err / ref_e).sqrt()) < -120.0,
+            "err {}",
+            db((err / ref_e).sqrt())
+        );
     }
 
     #[test]
@@ -451,18 +503,21 @@ mod tests {
 
     #[test]
     fn cola_sum_is_constant() {
-        // 75 % overlap: the sum of squared Hann windows is 1.5 everywhere.
+        // 75 % overlap: the sum of squared Hann windows is 1.5 wherever four
+        // frames overlap. Eight frames are laid down so the interior — indices
+        // [n, n + 4·hop) — genuinely sees four of them.
         let n = 256;
         let hop = n / 4;
         let w = hann_window(n);
-        let mut sum = vec![0.0f32; n * 4];
-        for k in 0..4 {
+        let frames = 8usize;
+        let mut sum = vec![0.0f32; (frames - 1) * hop + n];
+        for k in 0..frames {
             for i in 0..n {
                 sum[k * hop + i] += w[i] * w[i];
             }
         }
-        for v in sum.iter().skip(n / 2).take(n) {
-            assert!((v - 1.5).abs() < 1e-4, "sum {v}");
+        for (idx, v) in sum.iter().enumerate().skip(n).take(n) {
+            assert!((v - 1.5).abs() < 1e-5, "sum at {idx} is {v}");
         }
     }
 
@@ -488,7 +543,11 @@ mod tests {
             .sum();
         let rel = (err / energy(&x)).sqrt();
         assert!(db(rel) < -60.0, "reconstruction {} dB", db(rel));
-        assert!(db(rel) < -100.0, "reconstruction {} dB (expected near-float floor)", db(rel));
+        assert!(
+            db(rel) < -100.0,
+            "reconstruction {} dB (expected near-float floor)",
+            db(rel)
+        );
     }
 
     #[test]
@@ -528,11 +587,62 @@ mod tests {
     fn stft_normalises_bad_sizes() {
         let s = Stft::new(1000, 9999);
         assert_eq!(s.fft_size, 1024);
-        assert_eq!(s.hop, 1024);
+        assert_eq!(s.hop, 512, "hop must be clamped to fft_size/2 for COLA");
         let s = Stft::new(0, 0);
         assert_eq!(s.sizes(), (2, 1));
-        let literal = Stft { fft_size: 300, hop: 7 };
-        assert_eq!(literal.sizes(), (512, 7));
+        // Absurdly small hops are raised to fft_size/16 — hop = 7 with a 512
+        // point transform is never intentional.
+        let literal = Stft {
+            fft_size: 300,
+            hop: 7,
+        };
+        assert_eq!(literal.sizes(), (512, 32));
+        // hop == fft_size is silently reduced to 50 % overlap.
+        let literal = Stft {
+            fft_size: 512,
+            hop: 512,
+        };
+        assert_eq!(literal.sizes(), (512, 256));
+        // A pathological 64 k / hop 1 request stays linear-time.
+        let literal = Stft {
+            fft_size: 65_536,
+            hop: 1,
+        };
+        assert_eq!(literal.sizes(), (65_536, 4_096));
+    }
+
+    #[test]
+    fn stft_roundtrip_at_maximum_hop() {
+        // 50 % overlap still reconstructs, just with less margin.
+        let stft = Stft {
+            fft_size: 512,
+            hop: 256,
+        };
+        let x = tone(3_000, 48_000.0, 500.0, 0.5);
+        let frames = stft.analyse(&x);
+        let y = stft.synthesise(&frames, x.len());
+        let err: f64 = x
+            .iter()
+            .zip(&y)
+            .map(|(a, b)| {
+                let d = (*a - *b) as f64;
+                d * d
+            })
+            .sum();
+        let rel = (err / energy(&x)).sqrt();
+        assert!(db(rel) < -60.0, "50% overlap roundtrip {} dB", db(rel));
+    }
+
+    #[test]
+    fn stft_frame_count_covers_edges() {
+        let stft = Stft::new(512, 128);
+        for len in [1usize, 5, 128, 129, 1000] {
+            let frames = stft.frame_count(len);
+            // Every padded output position must see at least fft_size/hop windows.
+            let total = (frames - 1) * 128 + 512;
+            assert!(total >= 512 + len, "len {len} total {total}");
+            assert!(frames >= 512 / 128 + 1, "len {len} frames {frames}");
+        }
     }
 
     #[test]
@@ -540,18 +650,24 @@ mod tests {
         let stft = Stft::new(1024, 256);
         let a = tone(4096, 48_000.0, 220.0, 0.3);
         let b = tone(4096, 48_000.0, 1500.0, 0.2);
-        let fa = stft.analyse(&a);
+
         let fb = stft.analyse(&b);
-        let mut fab = stft.analyse(&a);
-        for (frame, other) in fab.iter_mut().zip(&fb) {
+        let mut summed = stft.analyse(&a);
+        for (frame, other) in summed.iter_mut().zip(&fb) {
             for (x, y) in frame.iter_mut().zip(other) {
                 *x += *y;
             }
         }
-        for (f1, f2) in fa.iter().zip(&fab) {
+
+        let ab: Vec<f32> = a.iter().zip(&b).map(|(x, y)| x + y).collect();
+        let expected = stft.analyse(&ab);
+
+        assert_eq!(summed.len(), expected.len());
+        for (f1, f2) in summed.iter().zip(&expected) {
             for (x, y) in f1.iter().zip(f2) {
-                assert!((x.re - y.re).abs() < 1e-3);
-                assert!((x.im - y.im).abs() < 1e-3);
+                // Relative tolerance: bin magnitudes here reach ~150.
+                assert!((x.re - y.re).abs() < 1e-4 * (1.0 + x.re.abs()), "re");
+                assert!((x.im - y.im).abs() < 1e-4 * (1.0 + x.im.abs()), "im");
             }
         }
     }
