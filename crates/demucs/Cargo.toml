@@ -12,10 +12,4 @@ categories = ["multimedia::audio"]
 [dependencies]
 fs-tensor = { path = "../tensor" }
 
-[profile.dev]
-opt-level = 2
 
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 1

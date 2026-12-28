@@ -11,9 +11,9 @@ static NUM_THREADS: AtomicUsize = AtomicUsize::new(1);
 
 /// Below this many floating-point operations an op runs single threaded.
 ///
-/// 2^18 FLOPs is roughly 60 microseconds of scalar work: less than the cost of
-/// spawning a thread on most systems.
-const PAR_MIN_FLOPS: u64 = 1 << 18;
+/// 2^23 FLOPs is about 100 microseconds of work at 80 GFLOPS — comfortably
+/// more than the cost of spawning a worker, so small layers stay inline.
+const PAR_MIN_FLOPS: u64 = 1 << 23;
 
 /// Set how many worker threads `matmul` and `conv2d` may use.
 ///
@@ -96,10 +96,11 @@ mod tests {
     #[test]
     fn small_work_stays_single_threaded() {
         assert_eq!(effective_threads(1, 64), 1);
+        assert_eq!(effective_threads(1 << 20, 64), 1);
         set_num_threads(8);
-        assert_eq!(effective_threads(1 << 20, 64), 8);
-        assert_eq!(effective_threads(1 << 20, 2), 2);
-        assert_eq!(effective_threads(1 << 20, 1), 1);
+        assert_eq!(effective_threads(1 << 24, 64), 8);
+        assert_eq!(effective_threads(1 << 24, 2), 2);
+        assert_eq!(effective_threads(1 << 24, 1), 1);
         set_num_threads(1);
     }
 

@@ -673,20 +673,13 @@ pub mod x86 {
                 while i + 8 <= n {
                     let a = _mm256_loadu_ps(sp.add(2 * i));
                     let b = _mm256_loadu_ps(sp.add(2 * i + 8));
-                    // `a` holds pairs 0..3, `b` holds pairs 4..7. The in-lane
-                    // shuffle gathers evens (left) / odds (right) but leaves
-                    // them interleaved across the two 128-bit halves, so a
-                    // 64-bit-granular permute re-orders them into 0..7.
-                    let lv = _mm256_castpd_ps(_mm256_permute4x64_pd(
-                        _mm256_castps_pd(_mm256_shuffle_ps(a, b, 0x88)),
-                        0xD8,
-                    ));
-                    let rv = _mm256_castpd_ps(_mm256_permute4x64_pd(
-                        _mm256_castps_pd(_mm256_shuffle_ps(a, b, 0xDD)),
-                        0xD8,
-                    ));
-                    _mm256_storeu_ps(lp.add(i), lv);
-                    _mm256_storeu_ps(rp.add(i), rv);
+                    // `a` holds pairs 0..3, `b` holds pairs 4..7. Re-group the
+                    // 128-bit halves first, then the in-lane shuffle collects
+                    // evens (left) and odds (right) in order.
+                    let t0 = _mm256_permute2f128_ps(a, b, 0x20);
+                    let t1 = _mm256_permute2f128_ps(a, b, 0x31);
+                    _mm256_storeu_ps(lp.add(i), _mm256_shuffle_ps(t0, t1, 0x88));
+                    _mm256_storeu_ps(rp.add(i), _mm256_shuffle_ps(t0, t1, 0xDD));
                     i += 8;
                 }
                 while i < n {
@@ -839,11 +832,20 @@ pub mod x86 {
                     let a1 = _mm256_set1_ps(*a.get_unchecked(i + 1));
                     let a2 = _mm256_set1_ps(*a.get_unchecked(i + 2));
                     let a3 = _mm256_set1_ps(*a.get_unchecked(i + 3));
-                    let room = dl.saturating_sub(i).min(bl);
+                    // The four rows reach three positions further than row `i`
+                    // alone, so the block window is `bl + 3` wide (clipped by the
+                    // destination).
+                    let room = dl.saturating_sub(i).min(bl + 3);
+                    if room == 0 {
+                        break;
+                    }
+                    let vec_end = room.min(bl);
                     let mut j = 0usize;
                     while j < 3 && j < room {
                         let mut acc = *dp.add(i + j);
-                        acc += *a.get_unchecked(i) * *bp.add(j);
+                        if j < bl {
+                            acc += *a.get_unchecked(i) * *bp.add(j);
+                        }
                         if j >= 1 {
                             acc += *a.get_unchecked(i + 1) * *bp.add(j - 1);
                         }
@@ -853,7 +855,7 @@ pub mod x86 {
                         *dp.add(i + j) = acc;
                         j += 1;
                     }
-                    while j + 8 <= room {
+                    while j + 8 <= vec_end {
                         let mut acc = _mm256_loadu_ps(dp.add(i + j));
                         acc = _mm256_fmadd_ps(a0, _mm256_loadu_ps(bp.add(j)), acc);
                         acc = _mm256_fmadd_ps(a1, _mm256_loadu_ps(bp.add(j - 1)), acc);
@@ -864,7 +866,9 @@ pub mod x86 {
                     }
                     while j < room {
                         let mut acc = *dp.add(i + j);
-                        acc += *a.get_unchecked(i) * *bp.add(j);
+                        if j < bl {
+                            acc += *a.get_unchecked(i) * *bp.add(j);
+                        }
                         if j >= 1 {
                             acc += *a.get_unchecked(i + 1) * *bp.add(j - 1);
                         }
@@ -1400,14 +1404,12 @@ pub mod arm {
             let mut z1 = state.z1;
             let mut z2 = state.z2;
             // SAFETY: scalar arithmetic on `f32` values only.
-            unsafe {
-                for x in buf.iter_mut() {
-                    let xn = *x;
-                    let yn = b0.mul_add(xn, z1);
-                    z1 = b1.mul_add(xn, z2) - a1 * yn;
-                    z2 = b2 * xn - a2 * yn;
-                    *x = yn;
-                }
+            for x in buf.iter_mut() {
+                let xn = *x;
+                let yn = b0.mul_add(xn, z1);
+                z1 = b1.mul_add(xn, z2) - a1 * yn;
+                z2 = b2 * xn - a2 * yn;
+                *x = yn;
             }
             state.z1 = z1;
             state.z2 = z2;

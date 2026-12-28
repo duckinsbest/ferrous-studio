@@ -28,7 +28,7 @@ use crate::com::{
     self, read_char16, succeeded, AudioBusBuffers, BusInfo, ComponentHandler, FUID, HostApplication,
     IAudioProcessor, IComponent, IEditController, MemoryStream, Owned, ParamChanges, ParameterInfo,
     ProcessContext, ProcessData, ProcessSetup, K_AUDIO, K_MAIN, K_OUTPUT, K_PLAYING, K_REALTIME,
-    K_RESULT_OK, K_SAMPLE_32, K_TEMPO_VALID, K_TIME_SIG_VALID, K_PROJECT_TIME_MUSIC_VALID,
+    K_SAMPLE_32, K_TEMPO_VALID, K_TIME_SIG_VALID, K_PROJECT_TIME_MUSIC_VALID,
     K_BAR_POSITION_VALID,
 };
 use crate::module::{ClassInfo, Vst3Module};
@@ -194,27 +194,56 @@ fn classes_of(path: &Path) -> Vec<ClassInfo> {
 struct Scratch {
     /// Silence fed to every audio input bus.
     in_samples: Vec<f32>,
-    /// Buffers for every output bus beyond the first (which gets the caller's).
+    /// Buffers for every output channel that is not the caller's stereo pair.
     out_samples: Vec<f32>,
-    /// Flattened channel pointers, `buses * 2` entries.
+    /// Flattened channel pointers for every input bus.
     in_ch: Vec<*mut f32>,
-    /// Flattened channel pointers, `buses * 2` entries.
+    /// Flattened channel pointers for every output bus.
     out_ch: Vec<*mut f32>,
     /// `AudioBusBuffers` array handed to the plug-in.
     in_buses: Vec<AudioBusBuffers>,
     /// `AudioBusBuffers` array handed to the plug-in.
     out_buses: Vec<AudioBusBuffers>,
+    /// Start index of each input bus inside `in_ch`.
+    in_offsets: Vec<usize>,
+    /// Start index of each output bus inside `out_ch`.
+    out_offsets: Vec<usize>,
+    /// Channel count of each input bus, as reported by `getBusInfo`.
+    in_channels: Vec<usize>,
+    /// Channel count of each output bus, as reported by `getBusInfo`.
+    out_channels: Vec<usize>,
+}
+
+/// Prefix-sum offsets for a list of bus channel counts.
+fn bus_offsets(channels: &[usize]) -> Vec<usize> {
+    let mut out = Vec::with_capacity(channels.len());
+    let mut acc = 0usize;
+    for &c in channels {
+        out.push(acc);
+        acc += c;
+    }
+    out
 }
 
 impl Scratch {
-    fn new(num_in: usize, num_out: usize, block: usize) -> Self {
+    fn new(in_channels: Vec<usize>, out_channels: Vec<usize>, block: usize) -> Self {
+        let in_offsets = bus_offsets(&in_channels);
+        let out_offsets = bus_offsets(&out_channels);
+        let total_in: usize = in_channels.iter().sum();
+        let total_out: usize = out_channels.iter().sum();
+        let num_in = in_channels.len();
+        let num_out = out_channels.len();
         Scratch {
-            in_samples: vec![0.0; num_in * 2 * block],
-            out_samples: vec![0.0; num_out.saturating_sub(1) * 2 * block],
-            in_ch: vec![std::ptr::null_mut(); num_in * 2],
-            out_ch: vec![std::ptr::null_mut(); num_out * 2],
+            in_samples: vec![0.0; total_in * block],
+            out_samples: vec![0.0; total_out * block],
+            in_ch: vec![std::ptr::null_mut(); total_in],
+            out_ch: vec![std::ptr::null_mut(); total_out],
             in_buses: vec![AudioBusBuffers::default(); num_in],
             out_buses: vec![AudioBusBuffers::default(); num_out],
+            in_offsets,
+            out_offsets,
+            in_channels,
+            out_channels,
         }
     }
 }
@@ -226,8 +255,6 @@ impl Scratch {
 /// Dropping it terminates the plug-in in the correct order and then unloads the
 /// library.
 pub struct Vst3Plugin {
-    /// Dropped last: unloads the library every other field points into.
-    module: Vst3Module,
     component: IComponent,
     processor: IAudioProcessor,
     controller: Option<IEditController>,
@@ -255,6 +282,11 @@ pub struct Vst3Plugin {
     num_in_buses: usize,
     num_out_buses: usize,
     scratch: Scratch,
+
+    /// **Must stay last.** Rust drops fields in declaration order, so putting
+    /// the module here guarantees the library is unloaded only after every
+    /// interface wrapper above has released its reference into it.
+    module: Vst3Module,
 }
 
 impl Vst3Plugin {
@@ -317,12 +349,11 @@ impl Vst3Plugin {
         {
             match factory.create_controller(&controller_cid) {
                 Ok(c) => {
-                    let r = c.initialize(host.as_void());
-                    Some(if succeeded(r) {
-                        c
-                    } else {
-                        c
-                    })
+                    // A controller that refuses `initialize` is still usable for
+                    // parameter reads on most plug-ins, so keep it rather than
+                    // discarding the only view of the parameters we have.
+                    c.initialize(host.as_void());
+                    Some(c)
                 }
                 Err(_) => None,
             }
@@ -346,6 +377,12 @@ impl Vst3Plugin {
                 "plug-in exposes no audio output bus".into(),
             ));
         }
+
+        // Read the real channel count of every audio bus. Assuming stereo is
+        // how hosts corrupt memory on surround and mono plug-ins: the count in
+        // `AudioBusBuffers::numChannels` must match what `getBusInfo` reported.
+        let in_channels = bus_channels(&component, com::K_INPUT, num_in_buses);
+        let out_channels = bus_channels(&component, K_OUTPUT, num_out_buses);
 
         // Activate the first main bus of each direction, plus anything the
         // plug-in flagged as default-active.
@@ -400,7 +437,7 @@ impl Vst3Plugin {
             class.name.clone()
         };
 
-        let scratch = Scratch::new(num_in_buses, num_out_buses, block_size);
+        let scratch = Scratch::new(in_channels, out_channels, block_size);
 
         Ok(Vst3Plugin {
             module,
@@ -573,22 +610,28 @@ impl Vst3Plugin {
         let block = self.block_size;
 
         // ── output buses ────────────────────────────────────────────────
-        // Bus 0 is the caller's stereo pair; any further buses render into
-        // scratch memory so the plug-in never writes somewhere invalid.
-        self.scratch.out_ch[0] = left.as_mut_ptr();
-        self.scratch.out_ch[1] = right.as_mut_ptr();
-        for bus in 1..self.num_out_buses {
-            let base = (bus - 1) * 2 * block;
-            let chunk = &mut self.scratch.out_samples[base..base + 2 * block];
-            let (l, r) = chunk.split_at_mut(block);
-            self.scratch.out_ch[bus * 2] = l.as_mut_ptr();
-            self.scratch.out_ch[bus * 2 + 1] = r.as_mut_ptr();
-        }
+        // Bus 0, channels 0 and 1 are the caller's buffers. Every other
+        // channel — extra channels on bus 0, and every channel of every
+        // additional bus — renders into scratch memory so the plug-in never
+        // writes somewhere invalid.
         for bus in 0..self.num_out_buses {
+            let off = self.scratch.out_offsets[bus];
+            let nch = self.scratch.out_channels[bus];
+            for c in 0..nch {
+                let ptr = if bus == 0 && c == 0 {
+                    left.as_mut_ptr()
+                } else if bus == 0 && c == 1 {
+                    right.as_mut_ptr()
+                } else {
+                    let base = (off + c) * block;
+                    self.scratch.out_samples[base..base + block].as_mut_ptr()
+                };
+                self.scratch.out_ch[off + c] = ptr;
+            }
             self.scratch.out_buses[bus] = AudioBusBuffers {
-                num_channels: 2,
+                num_channels: nch as i32,
                 silence_flags: 0,
-                channel_buffers: self.scratch.out_ch[bus * 2..].as_mut_ptr(),
+                channel_buffers: self.scratch.out_ch[off..].as_mut_ptr(),
             };
         }
 
@@ -596,17 +639,16 @@ impl Vst3Plugin {
         // This host has no input signal path, so every input bus is fed
         // silence. Instruments ignore them; effects will process silence.
         for bus in 0..self.num_in_buses {
-            let base = bus * 2 * block;
-            let chunk = &mut self.scratch.in_samples[base..base + 2 * block];
-            let (l, r) = chunk.split_at_mut(block);
-            self.scratch.in_ch[bus * 2] = l.as_mut_ptr();
-            self.scratch.in_ch[bus * 2 + 1] = r.as_mut_ptr();
-        }
-        for bus in 0..self.num_in_buses {
+            let off = self.scratch.in_offsets[bus];
+            let nch = self.scratch.in_channels[bus];
+            for c in 0..nch {
+                let base = (off + c) * block;
+                self.scratch.in_ch[off + c] = self.scratch.in_samples[base..base + block].as_mut_ptr();
+            }
             self.scratch.in_buses[bus] = AudioBusBuffers {
-                num_channels: 2,
-                silence_flags: 0b11,
-                channel_buffers: self.scratch.in_ch[bus * 2..].as_mut_ptr(),
+                num_channels: nch as i32,
+                silence_flags: if nch >= 64 { u64::MAX } else { (1u64 << nch) - 1 },
+                channel_buffers: self.scratch.in_ch[off..].as_mut_ptr(),
             };
         }
 
@@ -764,6 +806,34 @@ impl Drop for Vst3Plugin {
         }
         self.component.terminate();
     }
+}
+
+/// Reads the reported channel count of every audio bus in one direction.
+///
+/// A bus whose `getBusInfo` fails is recorded as zero channels, which makes the
+/// plug-in receive a zero-channel bus rather than a wrongly-sized one.
+fn bus_channels(component: &IComponent, dir: com::BusDirection, count: usize) -> Vec<usize> {
+    let mut out = Vec::with_capacity(count);
+    for index in 0..count as i32 {
+        let mut bus = BusInfo::default();
+        let n = if succeeded(component.get_bus_info(K_AUDIO, dir, index, &mut bus)) {
+            bus.channel_count.max(0) as usize
+        } else {
+            0
+        };
+        out.push(n);
+    }
+    // A plug-in that reports a zero-channel main output bus has not finished
+    // describing itself. Wire the caller's stereo pair anyway rather than
+    // silently rendering into nothing.
+    if dir == K_OUTPUT {
+        if let Some(first) = out.first_mut() {
+            if *first == 0 {
+                *first = 2;
+            }
+        }
+    }
+    out
 }
 
 /// Reads the full parameter list from a controller.

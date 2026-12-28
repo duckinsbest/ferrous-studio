@@ -2563,14 +2563,19 @@ unsafe extern "system" fn changes_release(this: *mut c_void) -> u32 {
         let remaining = host_release(&me.refs);
         if remaining == 0 {
             let boxed = Box::from_raw(this as *mut ParamChanges);
-            for q in &boxed.queues {
+            for &q in &boxed.queues {
                 // SAFETY: each queue was allocated by `ParamChanges::from_pairs`
                 // and is still owned by this object, so it holds exactly one
                 // reference that this release gives up.
-                if !q.is_null() {
-                    if let Some(release) = (*(*q).vtbl).release {
-                        release(*q as *mut c_void);
-                    }
+                if q.is_null() {
+                    continue;
+                }
+                let vtbl = (*q).vtbl;
+                if vtbl.is_null() {
+                    continue;
+                }
+                if let Some(release) = (*vtbl).release {
+                    release(q as *mut c_void);
                 }
             }
             drop(boxed);

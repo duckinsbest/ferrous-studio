@@ -52,16 +52,6 @@ impl A {
         }
     }
 
-    /// Number of elements.
-    pub fn numel(&self) -> usize {
-        self.d.len()
-    }
-
-    /// Extent of dimension `i`, or 1 when out of range (broadcast-style read).
-    pub fn dim(&self, i: usize) -> usize {
-        self.s.get(i).copied().unwrap_or(1)
-    }
-
     /// Reshape without copying (element count must match).
     pub fn reshaped(&self, s: &[usize]) -> A {
         debug_assert_eq!(
@@ -419,6 +409,10 @@ pub(crate) fn layer_norm(x: &A, gamma: &A, beta: &A, eps: f32) -> A {
 }
 
 /// Matrix product `[M, K] x [K, N] -> [M, N]`.
+///
+/// [`linear`] inlines the same loop with the bias folded in; this version is
+/// kept as the reference the fused form is checked against.
+#[allow(dead_code)]
 pub(crate) fn matmul(a: &A, b: &A) -> A {
     let m = a.s[0];
     let k = a.s[1];
@@ -522,6 +516,10 @@ pub(crate) fn gelu(x: &A) -> A {
 }
 
 /// SiLU / swish: `x * sigmoid(x)`.
+///
+/// Unused by the released checkpoint (which uses GELU) but kept so a config
+/// can switch activations without another kernel.
+#[allow(dead_code)]
 pub(crate) fn silu(x: &A) -> A {
     A::new(
         x.d.iter().map(|v| v / (1.0 + (-v).exp())).collect(),
@@ -530,6 +528,9 @@ pub(crate) fn silu(x: &A) -> A {
 }
 
 /// ReLU.
+///
+/// Same rationale as [`silu`]: available for variants, unused by HTDemucs.
+#[allow(dead_code)]
 pub(crate) fn relu(x: &A) -> A {
     A::new(x.d.iter().map(|v| v.max(0.0)).collect(), x.s.clone())
 }

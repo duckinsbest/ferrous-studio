@@ -311,10 +311,10 @@ fn decode_entry(name: &str, value: &json::Json, data: &[u8]) -> Result<Tensor, L
                             })
                         }
                     };
-                    if !(f.is_finite() && *f >= 0.0 && f.fract() == 0.0 && *f <= usize::MAX as f64) {
+                    if !(f.is_finite() && f >= 0.0 && f.fract() == 0.0 && f <= usize::MAX as f64) {
                         return Err(LoadError::ShapeOverflow(name.to_string()));
                     }
-                    dims.push(*f as usize);
+                    dims.push(f as usize);
                 }
                 shape = Some(dims);
             }
@@ -345,10 +345,10 @@ fn decode_entry(name: &str, value: &json::Json, data: &[u8]) -> Result<Tensor, L
                             })
                         }
                     };
-                    if !(f.is_finite() && *f >= 0.0 && f.fract() == 0.0 && *f <= usize::MAX as f64) {
+                    if !(f.is_finite() && f >= 0.0 && f.fract() == 0.0 && f <= usize::MAX as f64) {
                         return Err(LoadError::ShapeOverflow(name.to_string()));
                     }
-                    pair[i] = *f as usize;
+                    pair[i] = f as usize;
                 }
                 offsets = Some((pair[0], pair[1]));
             }
@@ -505,6 +505,7 @@ pub(crate) mod json {
 
     impl Json {
         /// Borrow the object entries, if this is an object.
+        #[allow(dead_code)] // used by the header tests to walk nested objects
         pub fn as_obj(&self) -> Option<&Vec<(String, Json)>> {
             match self {
                 Json::Obj(o) => Some(o),
@@ -927,7 +928,7 @@ mod tests {
         ));
 
         // Header that is not JSON.
-        let h = "{not json";
+        let mut h = "{not json";
         let mut b = Vec::new();
         b.extend_from_slice(&(h.len() as u64).to_le_bytes());
         b.extend_from_slice(h.as_bytes());

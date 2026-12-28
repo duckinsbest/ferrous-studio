@@ -687,28 +687,33 @@ mod tests {
     fn conv_transpose2d_is_adjoint_of_conv2d() {
         let mut seed = 0xBEEF_CAFEu64;
 
-        // (H, W, C, O, K, stride, pad, out_pad)
-        let cases: [(usize, usize, usize, usize, usize, usize, usize, usize); 3] = [
-            (8, 8, 3, 4, 3, 1, 1, 0),
-            (9, 9, 2, 3, 5, 2, 2, 1),
-            (7, 6, 3, 2, 3, 2, 1, 0),
+        // (H, W, C, O, K, stride, pad) -- out_pad is derived so the transpose
+        // lands exactly back on the original spatial extent.
+        let cases: [(usize, usize, usize, usize, usize, usize, usize); 3] = [
+            (8, 8, 3, 4, 3, 1, 1),
+            (9, 9, 2, 3, 5, 2, 2),
+            (7, 6, 3, 2, 3, 2, 1),
         ];
 
-        for (h, wd, c, o, k, s, p, op) in cases {
+        for (h, wd, c, o, k, s, p) in cases {
             let x = random_tensor(&[1, c, h, wd], &mut seed);
             let wgt = random_tensor(&[o, c, k, k], &mut seed);
-            let y = {
-                let (oh, ow) = out_hw(h, wd, k, k, (s, s), (p, p), (1, 1)).unwrap();
-                random_tensor(&[1, o, oh, ow], &mut seed)
-            };
+            let (oh, ow) = out_hw(h, wd, k, k, (s, s), (p, p), (1, 1)).unwrap();
+            let y = random_tensor(&[1, o, oh, ow], &mut seed);
+
+            // out_pad that makes the transpose output match the forward input.
+            let op_h = h as isize - ((oh as isize - 1) * s as isize - 2 * p as isize + k as isize);
+            let op_w = wd as isize - ((ow as isize - 1) * s as isize - 2 * p as isize + k as isize);
+            assert!(op_h >= 0 && op_w >= 0, "case does not invert cleanly");
+            let out_pad = (op_h as usize, op_w as usize);
 
             let cx = conv2d(&x, &wgt, None, (s, s), (p, p), (1, 1));
             assert_eq!(cx.shape, y.shape, "case {h}x{wd} k{k} s{s} p{p}");
 
-            let cty = conv_transpose2d(&y, &wgt, None, (s, s), (p, p), (op, op));
+            let cty = conv_transpose2d(&y, &wgt, None, (s, s), (p, p), out_pad);
             assert_eq!(
                 cty.shape, x.shape,
-                "adjoint shape mismatch for k{k} s{s} p{p} op{op}"
+                "adjoint shape mismatch for k{k} s{s} p{p} out_pad {out_pad:?}"
             );
 
             let lhs: f64 = cx
@@ -725,7 +730,7 @@ mod tests {
                 .sum();
             assert!(
                 (lhs - rhs).abs() < 1e-4,
-                "<Cx,y> = {lhs}, <x,C^T y> = {rhs} (k{k} s{s} p{p} op{op})"
+                "<Cx,y> = {lhs}, <x,C^T y> = {rhs} (k{k} s{s} p{p} out_pad {out_pad:?})"
             );
         }
     }

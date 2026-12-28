@@ -75,6 +75,16 @@ pub struct PluginInstance {
     last_touch: Vec<(u32, f32)>,
 }
 
+impl std::fmt::Debug for PluginInstance {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PluginInstance")
+            .field("id", &self.id)
+            .field("kind", &self.info.kind)
+            .field("sample_rate", &self.sample_rate)
+            .finish_non_exhaustive()
+    }
+}
+
 impl PluginInstance {
     /// Instantiates `id` from `registry`.
     pub fn create(

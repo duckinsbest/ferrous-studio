@@ -509,7 +509,7 @@ impl Processor for GainProcessor {
         self.smoothed = SmoothedParam::new(10f32.powf(self.gain_db / 20.0), sample_rate, 20.0);
     }
 
-    fn process(&mut self, mut buffer: AudioBuffer<'_>, _ctx: &ProcessContext) {
+    fn process(&mut self, buffer: AudioBuffer<'_>, _ctx: &ProcessContext) {
         let sign = if self.invert { -1.0 } else { 1.0 };
         for i in 0..buffer.frames() {
             let g = self.smoothed.next() * sign;

@@ -310,7 +310,7 @@ impl Vst3Module {
             let get = self
                 .lib
                 .get::<GetPluginFactoryFn>(b"GetPluginFactory\0")
-                .map_err(|e| Vst3Error::NoFactory)?;
+                .map_err(|_| Vst3Error::NoFactory)?;
             get()
         };
         if raw.is_null() {

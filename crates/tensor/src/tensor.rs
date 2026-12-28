@@ -632,10 +632,10 @@ mod tests {
     fn errors_are_results_not_panics() {
         assert!(Tensor::try_from_slice(&[1.0, 2.0], &[3]).is_err());
         assert!(matches!(
-            Tensor::try_from_slice(&[1.0], &[1, 1]).unwrap_err(),
+            Tensor::try_from_slice(&[1.0, 2.0], &[1, 1]).unwrap_err(),
             TensorError::ElementCountMismatch {
                 expected: 1,
-                got: 1
+                got: 2
             }
         ));
 

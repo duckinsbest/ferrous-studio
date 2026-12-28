@@ -55,9 +55,6 @@ pub mod host;
 pub mod module;
 pub mod sandbox;
 
-#[cfg(test)]
-pub(crate) mod testutil;
-
 pub use com::FUID;
 pub use host::{Vst3Entry, Vst3Error, Vst3Host, Vst3Parameter, Vst3Plugin};
 pub use module::{ClassInfo, Factory, Vst3Module};

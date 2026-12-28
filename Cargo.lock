@@ -1384,7 +1384,6 @@ dependencies = [
 name = "fs-devices-drums"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1439,7 +1438,6 @@ dependencies = [
 name = "fs-effects-dynamics"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1447,7 +1445,6 @@ dependencies = [
 name = "fs-effects-eq"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1455,7 +1452,6 @@ dependencies = [
 name = "fs-effects-mastering"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1463,7 +1459,6 @@ dependencies = [
 name = "fs-effects-mod"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1487,7 +1482,6 @@ dependencies = [
 name = "fs-effects-time"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1495,7 +1489,13 @@ dependencies = [
 name = "fs-effects-transient"
 version = "0.1.0"
 dependencies = [
- "fs-model",
+ "fs-plugin-api",
+]
+
+[[package]]
+name = "fs-effects-vintage"
+version = "0.1.0"
+dependencies = [
  "fs-plugin-api",
 ]
 
@@ -1547,7 +1547,6 @@ dependencies = [
 name = "fs-utility"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1563,7 +1562,6 @@ dependencies = [
 name = "fs-visual"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1571,7 +1569,6 @@ dependencies = [
 name = "fs-visual-extra"
 version = "0.1.0"
 dependencies = [
- "fs-model",
  "fs-plugin-api",
 ]
 
@@ -1581,6 +1578,14 @@ version = "0.1.0"
 dependencies = [
  "fs-model",
  "fs-plugin-api",
+]
+
+[[package]]
+name = "fs-vst3"
+version = "0.1.0"
+dependencies = [
+ "fs-plugin-api",
+ "libloading",
 ]
 
 [[package]]

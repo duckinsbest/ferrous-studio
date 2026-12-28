@@ -7,5 +7,4 @@ license = "MIT"
 [workspace]
 
 [dependencies]
-fs-model = { path = "../model" }
 fs-plugin-api = { path = "../plugin-api" }

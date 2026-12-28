@@ -202,11 +202,12 @@ mod tests {
         // h is updated in place and matches the return value.
         assert_eq!(h.data, out.data);
 
-        // Concrete numeric spot checks (independent of the expressions above).
-        assert!((c0 - 1.3491108).abs() < 1e-5, "c0 = {c0}");
-        assert!((c1 - (-1.3628108)).abs() < 1e-5, "c1 = {c1}");
-        assert!((h0 - 0.4369302).abs() < 1e-5, "h0 = {h0}");
-        assert!((h1 - (-0.8612511)).abs() < 1e-5, "h1 = {h1}");
+        // Concrete numeric spot checks (independent of the expressions above),
+        // computed in double precision and rounded here.
+        assert!((c0 - 1.3491127).abs() < 1e-6, "c0 = {c0}");
+        assert!((c1 - (-1.3628109)).abs() < 1e-6, "c1 = {c1}");
+        assert!((h0 - 0.4369218).abs() < 1e-6, "h0 = {h0}");
+        assert!((h1 - (-0.8612687)).abs() < 1e-6, "h1 = {h1}");
     }
 
     #[test]

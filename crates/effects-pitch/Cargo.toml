@@ -8,5 +8,3 @@ license = "MIT"
 fs-model = { path = "../model" }
 fs-plugin-api = { path = "../plugin-api" }
 
-[profile.dev]
-opt-level = 2

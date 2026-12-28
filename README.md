@@ -6,7 +6,7 @@
 
 No C++. No Electron. No license server. No subscription.
 
-[![ci](https://github.com/OWNER/ferrous-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/ferrous-studio/actions/workflows/ci.yml)
+[![ci](https://github.com/duckinsbest/ferrous-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/duckinsbest/ferrous-studio/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![rust](https://img.shields.io/badge/rust-1.80%2B-orange.svg)](https://www.rust-lang.org)
 
@@ -114,7 +114,7 @@ crates/
 ## Build
 
 ```bash
-git clone https://github.com/OWNER/ferrous-studio
+git clone https://github.com/duckinsbest/ferrous-studio
 cd ferrous-studio
 cargo build --release -p fs-app
 ./target/release/ferrous-studio

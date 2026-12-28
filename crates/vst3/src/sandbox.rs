@@ -190,6 +190,11 @@ impl InProcessBackend {
         }
     }
 
+    /// The maximum frames this backend will hand the plug-in per call.
+    pub fn block_size(&self) -> usize {
+        self.block
+    }
+
     /// Rewinds the internal transport counter to zero.
     pub fn rewind(&mut self) {
         self.position_beats = 0.0;

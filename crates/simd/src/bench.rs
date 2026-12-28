@@ -41,27 +41,84 @@ pub struct BenchResult {
 
 const RUNS: usize = 15;
 const WARMUP: usize = 3;
+/// Target duration of one timed batch, in nanoseconds. Batches this long make
+/// the `Instant::now()` pair (tens of nanoseconds) statistically irrelevant,
+/// which matters because a 256-sample kernel runs in ~30 ns.
+const BATCH_NS: u64 = 50_000;
 
-/// Times `run` after `setup`, returning the median of [`RUNS`] samples.
+/// Times `run` after `setup`, returning the median per-call cost in nanoseconds.
+///
+/// The timed region contains `setup + run` repeated enough times to fill
+/// [`BATCH_NS`]; a second batch of `setup` alone is measured and subtracted, so
+/// what comes back is the kernel and only the kernel. Doing it this way (rather
+/// than one call per sample) is what makes the 256-sample rows trustworthy:
+/// at that size the raw measurement is smaller than the clock's own overhead.
 fn measure<C, S, F>(ctx: &mut C, mut setup: S, mut run: F) -> u64
 where
     S: FnMut(&mut C),
     F: FnMut(&mut C),
 {
     for _ in 0..WARMUP {
-        setup(ctx);
-        run(ctx);
+        {
+            let c = black_box(&mut *ctx);
+            setup(c);
+        }
+        {
+            let c = black_box(&mut *ctx);
+            run(c);
+        }
     }
-    let mut samples = [0u64; RUNS];
-    for slot in samples.iter_mut() {
-        setup(ctx);
-        let t0 = Instant::now();
-        run(ctx);
-        *slot = t0.elapsed().as_nanos() as u64;
-        black_box(&());
+
+    let t0 = Instant::now();
+    {
+        let c = black_box(&mut *ctx);
+        setup(c);
     }
-    samples.sort_unstable();
-    samples[RUNS / 2].max(1)
+    {
+        let c = black_box(&mut *ctx);
+        run(c);
+    }
+    let one = (t0.elapsed().as_nanos() as u64).max(1);
+    let reps = (BATCH_NS / one).clamp(1, 4096) as usize;
+
+    let mut both = [0u64; RUNS];
+    let mut bare = [0u64; RUNS];
+    for k in 0..RUNS {
+        let t = Instant::now();
+        for _ in 0..reps {
+            // `black_box` on the context keeps the optimiser from fusing the
+            // restore and the kernel into one loop, which would make the
+            // subtraction below measure a fraction of the real work.
+            {
+                let c = black_box(&mut *ctx);
+                setup(c);
+            }
+            {
+                let c = black_box(&mut *ctx);
+                run(c);
+            }
+        }
+        both[k] = t.elapsed().as_nanos() as u64;
+
+        let t = Instant::now();
+        for _ in 0..reps {
+            let c = black_box(&mut *ctx);
+            setup(c);
+        }
+        bare[k] = t.elapsed().as_nanos() as u64;
+    }
+    both.sort_unstable();
+    bare.sort_unstable();
+
+    let total = both[RUNS / 2] / reps as u64;
+    let overhead = bare[RUNS / 2] / reps as u64;
+    // Subtract the setup cost unless it dominates the batch (which would mean
+    // the kernel is free and the measurement is all memcpy).
+    if overhead * 10 < total * 9 {
+        total.saturating_sub(overhead).max(1)
+    } else {
+        total.max(1)
+    }
 }
 
 /// Deterministic test signal in `[-1, 1)`, so runs are reproducible.
@@ -117,14 +174,13 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
 
     for &n in sizes {
         // add_into: dst += src
+        // No restore between reps: the buffer saturates to +inf after ~128
+        // doublings, and inf arithmetic runs at full speed on x86 (unlike
+        // denormals), so the timed loop stays representative.
         {
             let mut c = (vec![0.0f32; n], signal(n, 1), signal(n, 2));
-            let s = measure(&mut c, |c| c.0.copy_from_slice(&c.2), |c| {
-                scalar::add_into(&mut c.0, &c.1)
-            });
-            let v = measure(&mut c, |c| c.0.copy_from_slice(&c.2), |c| {
-                kernels::add_into(&mut c.0, &c.1)
-            });
+            let s = measure(&mut c, |_| {}, |c| scalar::add_into(&mut c.0, &c.1));
+            let v = measure(&mut c, |_| {}, |c| kernels::add_into(&mut c.0, &c.1));
             push(&mut out, "add_into", n, s, v, 3 * n);
         }
 
@@ -143,12 +199,8 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
         // mix_into: dst += src * g
         {
             let mut c = (vec![0.0f32; n], signal(n, 4), signal(n, 5));
-            let s = measure(&mut c, |c| c.0.copy_from_slice(&c.2), |c| {
-                scalar::mix_into(&mut c.0, &c.1, 0.618)
-            });
-            let v = measure(&mut c, |c| c.0.copy_from_slice(&c.2), |c| {
-                kernels::mix_into(&mut c.0, &c.1, 0.618)
-            });
+            let s = measure(&mut c, |_| {}, |c| scalar::mix_into(&mut c.0, &c.1, 0.618));
+            let v = measure(&mut c, |_| {}, |c| kernels::mix_into(&mut c.0, &c.1, 0.618));
             push(&mut out, "mix_into", n, s, v, 3 * n);
         }
 
@@ -162,24 +214,19 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
             );
             let s = measure(
                 &mut c,
-                |c| {
-                    c.0.copy_from_slice(&c.2);
-                    c.1.copy_from_slice(&c.3);
-                },
+                |_| {},
                 |c| scalar::gain_pan_into(&mut c.0, &mut c.1, &c.2, &c.3, 0.75, 0.5),
             );
             let v = measure(
                 &mut c,
-                |c| {
-                    c.0.copy_from_slice(&c.2);
-                    c.1.copy_from_slice(&c.3);
-                },
+                |_| {},
                 |c| kernels::gain_pan_into(&mut c.0, &mut c.1, &c.2, &c.3, 0.75, 0.5),
             );
             push(&mut out, "gain_pan_into", n, s, v, 4 * n);
         }
 
-        // soft_clip_into
+        // soft_clip_into — the curve contracts (f(1) ≈ 0.78), so the buffer has
+        // to be restored between reps or it would decay into denormals.
         {
             let mut c = (vec![0.0f32; n], signal(n, 8));
             let s = measure(&mut c, |c| c.0.copy_from_slice(&c.1), |c| {
@@ -236,12 +283,12 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
             let mut c = (vec![0.0f32; 2 * n], signal(n, 11), signal(n, 12));
             let s = measure(
                 &mut c,
-                |c| c.0.fill(0.0),
+                |_| {},
                 |c| scalar::interleave_into(&mut c.0, &c.1, &c.2),
             );
             let v = measure(
                 &mut c,
-                |c| c.0.fill(0.0),
+                |_| {},
                 |c| kernels::interleave_into(&mut c.0, &c.1, &c.2),
             );
             push(&mut out, "interleave_into", n, s, v, 4 * n);
@@ -256,18 +303,12 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
             );
             let s = measure(
                 &mut c,
-                |c| {
-                    c.0.fill(0.0);
-                    c.1.fill(0.0);
-                },
+                |_| {},
                 |c| scalar::deinterleave(&mut c.0, &mut c.1, &c.2),
             );
             let v = measure(
                 &mut c,
-                |c| {
-                    c.0.fill(0.0);
-                    c.1.fill(0.0);
-                },
+                |_| {},
                 |c| kernels::deinterleave(&mut c.0, &mut c.1, &c.2),
             );
             push(&mut out, "deinterleave", n, s, v, 4 * n);
@@ -377,16 +418,8 @@ pub fn run_all(sizes: &[usize]) -> Vec<BenchResult> {
         {
             let kernel = signal(32, 20);
             let mut c = (vec![0.0f32; n], signal(n, 21), kernel);
-            let s = measure(
-                &mut c,
-                |c| c.0.fill(0.0),
-                |c| scalar::conv_into(&mut c.0, &c.1, &c.2),
-            );
-            let v = measure(
-                &mut c,
-                |c| c.0.fill(0.0),
-                |c| kernels::conv_into(&mut c.0, &c.1, &c.2),
-            );
+            let s = measure(&mut c, |_| {}, |c| scalar::conv_into(&mut c.0, &c.1, &c.2));
+            let v = measure(&mut c, |_| {}, |c| kernels::conv_into(&mut c.0, &c.1, &c.2));
             push(&mut out, "conv_into", n, s, v, 2 * n + c.2.len());
         }
     }
@@ -410,6 +443,13 @@ pub fn report(results: &[BenchResult]) -> String {
         ));
     }
     s.push_str(&format!("{}\n", "-".repeat(67)));
+    s.push_str(
+        "note: the scalar column is the portable reference as compiled by LLVM for the\n\
+         baseline target (SSE2 on x86_64), so the ratio is the *additional* win from\n\
+         the hand-written AVX2/NEON path, not AVX2 versus an unvectorised loop.\n\
+         GB/s counts buffer traffic (reads + writes x 4 bytes); fir/conv are compute\n\
+         bound, so their GB/s reflects memory movement only.\n",
+    );
     if !results.is_empty() {
         let geo = results
             .iter()
